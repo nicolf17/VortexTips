@@ -303,6 +303,23 @@ function parseOddsValue(odds: any): number | null {
 const scoreboardCache = new Map<string, { data: RawEspnMatch[]; timestamp: number }>();
 const summaryCache = new Map<string, { data: any; timestamp: number }>();
 
+const rawSummaryCache = new Map<string, { data: any; timestamp: number }>();
+
+// Raw ESPN summary payload, shared by the match stats and the dossier
+export async function fetchRawMatchSummary(leagueSlug: string, eventId: string): Promise<any | null> {
+  const cacheKey = `${leagueSlug}_${eventId}`;
+  const cached = rawSummaryCache.get(cacheKey);
+  if (cached && Date.now() - cached.timestamp < 60000) {
+    return cached.data;
+  }
+  const url = `http://site.api.espn.com/apis/site/v2/sports/soccer/${encodeURIComponent(leagueSlug)}/summary?event=${encodeURIComponent(eventId)}`;
+  const res = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' } });
+  if (!res.ok) return null;
+  const data = await res.json();
+  rawSummaryCache.set(cacheKey, { data, timestamp: Date.now() });
+  return data;
+}
+
 // Fetch exact real statistics, lineups and events from match summary endpoint
 export async function fetchExactMatchStats(leagueSlug: string, eventId: string) {
   const cacheKey = `${leagueSlug}_${eventId}`;
@@ -312,11 +329,8 @@ export async function fetchExactMatchStats(leagueSlug: string, eventId: string) 
   }
 
   try {
-    const url = `http://site.api.espn.com/apis/site/v2/sports/soccer/${leagueSlug}/summary?event=${eventId}`;
-    const res = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' } });
-    if (!res.ok) return null;
-
-    const data = await res.json();
+    const data = await fetchRawMatchSummary(leagueSlug, eventId);
+    if (!data) return null;
     const teams = data.boxscore?.teams;
     if (!teams || teams.length < 2) return null;
 

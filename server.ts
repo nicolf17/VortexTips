@@ -29,6 +29,7 @@ if (apiKey) {
 }
 
 import { fetchRealMatches, fetchExactMatchStats } from './server/espnService.ts';
+import { buildVerifiedMatchDossier } from './server/dossierService.ts';
 
 // Health check
 app.get('/api/health', (_req: Request, res: Response) => {
@@ -72,6 +73,26 @@ app.get('/api/football/match-summary', async (req: Request, res: Response) => {
   } catch (err: any) {
     console.error('Error fetching match summary:', err);
     res.status(500).json({ error: 'Failed to fetch match summary' });
+  }
+});
+
+// Endpoint: Verified match dossier (form, standings, H2H, referee, absences, internal model)
+app.get('/api/football/match-dossier', async (req: Request, res: Response) => {
+  try {
+    const leagueSlug = String(req.query.leagueSlug || '');
+    const eventId = String(req.query.eventId || '');
+    if (!leagueSlug || !eventId) {
+      return res.status(400).json({ error: 'Missing leagueSlug or eventId parameter' });
+    }
+    // Odds are not passed: the scoreboard feed mixes real and estimated prices, so no +EV pick is computed
+    const dossier = await buildVerifiedMatchDossier({ leagueSlug, eventId });
+    if (!dossier) {
+      return res.status(404).json({ error: 'Match dossier could not be verified' });
+    }
+    res.json({ success: true, dossier });
+  } catch (err: any) {
+    console.error('Error building match dossier:', err);
+    res.status(500).json({ error: 'Failed to build verified match dossier' });
   }
 });
 

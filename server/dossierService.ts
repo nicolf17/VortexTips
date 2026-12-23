@@ -1,17 +1,17 @@
 import type {
-  DetailedMatchStats,
   Match,
   MatchOdds,
-  RefereeInfo,
   SampleAggregateMetrics,
   SourceMeta,
   ValidationStatus,
   VerifiedAbsenceItem,
   VerifiedHistoricalMatch,
   VerifiedMatchDossier,
+  VerifiedMatchStats,
+  VerifiedRefereeInfo as RefereeInfo,
   VerifiedTeamSummary,
 } from '../src/types/football.ts';
-import { fetchExactMatchStats, LEAGUES_CONFIG } from './espnService.ts';
+import { fetchExactMatchStats, fetchRawMatchSummary, LEAGUES_CONFIG } from './espnService.ts';
 
 const fotmobMatchesCache = new Map<string, { data: any; timestamp: number }>();
 const fotmobDetailsCache = new Map<string, { data: any; timestamp: number }>();
@@ -1051,6 +1051,23 @@ function computeInternalModel(
   };
 }
 
+// fetchExactMatchStats fills gaps with estimates (xG, 50% possession, pass accuracy); keep only what ESPN reported
+function pickReportedStats(rawSummary: any, stats?: VerifiedMatchStats): VerifiedMatchStats | null {
+  const teams: any[] = rawSummary?.boxscore?.teams || [];
+  const reports = (name: string) =>
+    teams.length >= 2 && teams.slice(0, 2).every((t) => t.statistics?.some((s: any) => s.name === name));
+  if (!stats || !reports('totalShots')) return null;
+
+  const { xg: _estimatedXg, ...reported } = stats;
+  if (!reports('possessionPct')) delete reported.possession;
+  if (!reports('totalPasses') || !reports('accuratePasses')) {
+    delete reported.passesTotal;
+    delete reported.passesCompleted;
+    delete reported.passAccuracy;
+  }
+  return { ...reported, source: 'ESPN Summary Boxscore' };
+}
+
 export async function buildVerifiedMatchDossier(params: {
   leagueSlug: string;
   eventId: string;
@@ -1066,11 +1083,12 @@ export async function buildVerifiedMatchDossier(params: {
   }
 
   const fetchedAt = new Date().toISOString();
-  const exactSummary = await fetchExactMatchStats(leagueSlug, eventId);
-  const rawSummary = exactSummary?.rawSummary;
+  const rawSummary = await fetchRawMatchSummary(leagueSlug, eventId);
   if (!rawSummary?.header?.competitions?.[0]) {
     return null;
   }
+  // Null before kickoff when ESPN has no boxscore yet; the dossier is still valid
+  const exactSummary = await fetchExactMatchStats(leagueSlug, eventId);
 
   const headerComp = rawSummary.header.competitions[0];
   const hComp = headerComp.competitors?.find((c: any) => c.homeAway === 'home');
@@ -1345,7 +1363,7 @@ export async function buildVerifiedMatchDossier(params: {
   };
 
   // Real match stats & lineups (include FotMob real expected_goals ONLY if FotMob actually provides it!)
-  let mergedStats: DetailedMatchStats | null = exactSummary?.detailedStats || null;
+  let mergedStats: VerifiedMatchStats | null = pickReportedStats(rawSummary, exactSummary?.detailedStats);
   let hasXg = Boolean(mergedStats?.xg);
 
   const fmTopStats: any[] =
@@ -1367,8 +1385,8 @@ export async function buildVerifiedMatchDossier(params: {
   }
 
   // Also check FotMob lineups if ESPN didn't include confirmed rosters yet
-  let rosters = exactSummary?.rosters;
-  let lineupConfirmed = Boolean(rosters?.confirmed);
+  let rosters = exactSummary?.rosters?.home?.length ? exactSummary.rosters : undefined;
+  let lineupConfirmed = Boolean(rosters);
   const fmLineup = fotmobMatch?.details?.content?.lineup;
   if (!rosters && fmLineup?.homeTeam?.starters?.length && fmLineup?.awayTeam?.starters?.length) {
     const isConfirmed = String(fmLineup.lineupType || '').toLowerCase() === 'confirmed';
@@ -1472,6 +1490,7 @@ export async function buildVerifiedMatchDossier(params: {
     modelEstimates,
   };
 
-  dossierCache.set(cacheKey, { data: dossier, timestamp: Date.now() });
+  // Odds change the model output, so only odds-free dossiers are shared through the cache
+  if (!odds) dossierCache.set(cacheKey, { data: dossier, timestamp: Date.now() });
   return dossier;
 }

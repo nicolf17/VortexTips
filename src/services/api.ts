@@ -1,4 +1,4 @@
-import { Match } from '../types/football';
+import { Match, VerifiedMatchDossier } from '../types/football';
 import { getLocalizedTeamName } from '../utils/localization';
 
 export interface AnalysisResponse {
@@ -196,6 +196,25 @@ export async function fetchMatchSummary(leagueSlug: string, eventId: string) {
     return data.summary;
   } catch (err) {
     console.error('Error fetching match summary:', err);
+    return null;
+  }
+}
+
+export async function fetchMatchDossier(
+  leagueSlug: string,
+  eventId: string,
+  signal?: AbortSignal
+): Promise<VerifiedMatchDossier | null> {
+  try {
+    const res = await fetch(
+      `/api/football/match-dossier?leagueSlug=${encodeURIComponent(leagueSlug)}&eventId=${encodeURIComponent(eventId)}`,
+      { signal }
+    );
+    if (!res.ok) return null;
+    const data = await res.json();
+    return data.dossier ?? null;
+  } catch (err) {
+    if (!signal?.aborted) console.error('Error fetching match dossier:', err);
     return null;
   }
 }

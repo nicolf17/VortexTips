@@ -13,7 +13,9 @@ import {
   ArrowDownRight,
   Tv,
 } from 'lucide-react';
-import { Match } from '../types/football';
+import { Match, VerifiedMatchDossier } from '../types/football';
+import { fetchMatchDossier } from '../services/api';
+import { DossierPanel } from './DossierPanel';
 import { getLeagueMeta } from '../utils/leagueUtils';
 import { formatColombia12h } from '../utils/dateUtils';
 
@@ -42,11 +44,30 @@ export const FlashscoreDetailModal: React.FC<FlashscoreDetailModalProps> = ({
     }
   }, [isOpen, match?.id]);
 
+  const [dossier, setDossier] = useState<VerifiedMatchDossier | null>(null);
+  const [isLoadingDossier, setIsLoadingDossier] = useState<boolean>(true);
+
+  React.useEffect(() => {
+    setDossier(null);
+    if (!match.leagueSlug) {
+      setIsLoadingDossier(false);
+      return;
+    }
+    const controller = new AbortController();
+    setIsLoadingDossier(true);
+    fetchMatchDossier(match.leagueSlug, match.id, controller.signal).then((data) => {
+      if (controller.signal.aborted) return;
+      setDossier(data);
+      setIsLoadingDossier(false);
+    });
+    return () => controller.abort();
+  }, [match.id, match.leagueSlug]);
+
   const isLive = match.status === 'LIVE';
   const isFinished = match.status === 'FINISHED';
 
   const [activeTab, setActiveTab] = useState<
-    'events' | 'stats' | 'lineups' | 'markets' | 'referee' | 'h2h'
+    'events' | 'stats' | 'lineups' | 'markets' | 'form' | 'referee' | 'h2h'
   >(isLive || isFinished ? 'events' : 'markets');
 
   const leagueMeta = getLeagueMeta(match.league, match.leagueCode);
@@ -71,17 +92,6 @@ export const FlashscoreDetailModal: React.FC<FlashscoreDetailModalProps> = ({
     bttsYes: match.odds?.bttsYes ? match.odds.bttsYes - 0.01 : 1.79,
     bttsNo: match.odds?.bttsNo ? match.odds.bttsNo + 0.02 : 1.97,
     cornersOver85: match.odds?.cornersOver85 ? match.odds.cornersOver85 + 0.02 : 1.75,
-  };
-
-  const referee = match.refereeInfo || {
-    name: 'Wilmar Roldán',
-    country: 'Colombia',
-    matchesCount: 38,
-    yellowAvg: 5.8,
-    redTotal: 12,
-    foulsAvg: 29.4,
-    penaltiesAvg: 0.44,
-    trendDescription: 'Colegiado internacional FIFA y CONMEBOL.',
   };
 
   const kickoffTime = formatColombia12h(match.kickoffTime || '3:00 PM');
@@ -431,6 +441,17 @@ export const FlashscoreDetailModal: React.FC<FlashscoreDetailModalProps> = ({
           >
             <Users className="w-4 h-4 text-sky-400" />
             {isLive ? 'Alineaciones' : 'Alineaciones Probables'}
+          </button>
+          <button
+            onClick={() => setActiveTab('form')}
+            className={`py-3 px-3.5 border-b-2 transition-colors flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
+              activeTab === 'form'
+                ? 'border-sky-500 text-sky-200 bg-[#0e223d]'
+                : 'border-transparent text-slate-400 hover:text-white'
+            }`}
+          >
+            <TrendingUp className="w-4 h-4 text-sky-400" />
+            Forma & Modelo
           </button>
           <button
             onClick={() => setActiveTab('referee')}
@@ -962,95 +983,8 @@ export const FlashscoreDetailModal: React.FC<FlashscoreDetailModalProps> = ({
 
 
 
-          {/* TAB: REFEREE */}
-          {activeTab === 'referee' && (
-            <div className="space-y-4">
-              <div className="bg-[#182337] rounded-xl p-4 border border-slate-750">
-                <div className="flex items-center justify-between pb-3 border-b border-slate-750">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-[#0e223d] text-sky-300 border border-sky-500/40 flex items-center justify-center font-bold text-lg">
-                      ⚖️
-                    </div>
-                    <div>
-                      <h4 className="font-bold text-white text-base">{referee.name}</h4>
-                      <span className="text-xs text-slate-400">País / Federación: {referee.country}</span>
-                    </div>
-                  </div>
-                  <span className="text-[11px] font-bold text-sky-400 bg-[#0e223d] border border-sky-500/40 px-2.5 py-1 rounded-md">
-                    {referee.matchesCount} Partidos Oficiales
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-4 text-center">
-                  <div className="bg-[#121c2d] p-3 rounded-xl border border-slate-750">
-                    <div className="text-[11px] text-slate-400">Media Amarillas</div>
-                    <div className="text-lg font-extrabold text-amber-400 font-mono mt-0.5">
-                      🟨 {referee.yellowAvg}
-                    </div>
-                  </div>
-                  <div className="bg-[#121c2d] p-3 rounded-xl border border-slate-750">
-                    <div className="text-[11px] text-slate-400">Rojas Totales</div>
-                    <div className="text-lg font-extrabold text-rose-500 font-mono mt-0.5">
-                      🟥 {referee.redTotal}
-                    </div>
-                  </div>
-                  <div className="bg-[#121c2d] p-3 rounded-xl border border-slate-750">
-                    <div className="text-[11px] text-slate-400">Faltas por Partido</div>
-                    <div className="text-lg font-extrabold text-white font-mono mt-0.5">
-                      {referee.foulsAvg}
-                    </div>
-                  </div>
-                  <div className="bg-[#121c2d] p-3 rounded-xl border border-slate-750">
-                    <div className="text-[11px] text-slate-400">Penaltis por Partido</div>
-                    <div className="text-lg font-extrabold text-sky-400 font-mono mt-0.5">
-                      {referee.penaltiesAvg}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="mt-4 p-3.5 bg-[#121c2d] rounded-xl border border-slate-750 text-xs text-slate-300 leading-relaxed">
-                  <strong className="text-white block mb-1">Informe Disciplinario del Árbitro:</strong>
-                  {referee.trendDescription}
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* TAB: H2H */}
-          {activeTab === 'h2h' && (
-            <div className="space-y-4">
-              <div className="bg-[#182337] rounded-xl p-4 border border-slate-750">
-                <h4 className="font-bold text-white text-sm mb-3">
-                  Historial Reciente de Enfrentamientos Directos
-                </h4>
-                <div className="space-y-2 text-xs">
-                  {match.h2h && match.h2h.length > 0 ? (
-                    match.h2h.map((item, idx) => (
-                      <div
-                        key={idx}
-                        className="flex items-center justify-between p-2.5 bg-[#121c2d] rounded-lg border border-slate-750"
-                      >
-                        <span className="text-slate-400 font-mono text-[11px]">{item.date}</span>
-                        <span className="font-semibold text-white">
-                          {item.home} {item.score} {item.away}
-                        </span>
-                        <span className="text-[11px] text-slate-400">
-                          {item.winner === 'home'
-                            ? `Victoria ${item.home}`
-                            : item.winner === 'away'
-                            ? `Victoria ${item.away}`
-                            : 'Empate'}
-                        </span>
-                      </div>
-                    ))
-                  ) : (
-                    <div className="text-slate-400 text-xs py-2">
-                      Sin registro de duelos directos oficiales en las últimas temporadas.
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
+          {(activeTab === 'form' || activeTab === 'referee' || activeTab === 'h2h') && (
+            <DossierPanel section={activeTab} match={match} dossier={dossier} isLoading={isLoadingDossier} />
           )}
         </div>
 

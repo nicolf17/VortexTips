@@ -243,3 +243,180 @@ export interface FilterState {
   selectedDate: string; // e.g. '19 Oct'
   searchQuery: string;
 }
+
+// --- Dossier verificado del partido ---
+
+export type ValidationStatus =
+  | 'VERIFICADO'
+  | 'VERIFICADO PARCIALMENTE'
+  | 'NO DISPONIBLE'
+  | 'NO VERIFICADO'
+  | 'DESACTUALIZADO';
+
+export type RefereeVeracityState =
+  | 'VERIFIED'
+  | 'PENDING_DESIGNATION'
+  | 'NOT_ACCESSIBLE'
+  | 'UNVERIFIED';
+
+export interface SourceMeta {
+  source: string;
+  resourceId?: string;
+  fetchedAt: string;
+  dataDate?: string;
+  status: ValidationStatus;
+  note?: string;
+}
+
+export interface VerifiedHistoricalMatch {
+  eventId: string;
+  date: string;
+  dateFormatted: string;
+  competition: string;
+  season: string;
+  isOfficial: boolean;
+  homeTeamId: string;
+  homeTeamName: string;
+  awayTeamId: string;
+  awayTeamName: string;
+  homeScore: number;
+  awayScore: number;
+  outcomeForTeam?: 'W' | 'D' | 'L';
+  source: string;
+}
+
+export interface VerifiedAbsenceItem {
+  playerName: string;
+  type: 'injury' | 'suspension' | 'internationalDuty' | 'doubtful' | 'other';
+  reasonLabel: string;
+  expectedReturn?: string;
+  source: string;
+}
+
+export interface SampleAggregateMetrics {
+  sampleSize: number;
+  wins: number;
+  draws: number;
+  losses: number;
+  goalsForAvg: number | null;
+  goalsAgainstAvg: number | null;
+  over25Count: number;
+  bttsCount: number;
+  cleanSheets: number;
+}
+
+export interface VerifiedTeamSummary {
+  teamId: string;
+  teamName: string;
+  standings?: {
+    rank?: number;
+    played: number;
+    wins: number;
+    draws: number;
+    losses: number;
+    goalsFor: number;
+    goalsAgainst: number;
+    points: number;
+    groupName?: string;
+    sourceMeta: SourceMeta;
+  } | null;
+  last5Overall: VerifiedHistoricalMatch[];
+  last5Home: VerifiedHistoricalMatch[];
+  last5Away: VerifiedHistoricalMatch[];
+  restDays: number | null;
+  overallMetrics: SampleAggregateMetrics;
+  splitMetrics: SampleAggregateMetrics & { split: 'home' | 'away' };
+  absences: {
+    status: ValidationStatus;
+    note: string;
+    items: VerifiedAbsenceItem[];
+    sourceMeta: SourceMeta;
+  };
+  sourceMeta: SourceMeta;
+}
+
+export interface VerifiedMatchDossier {
+  identity: {
+    eventId: string;
+    leagueSlug: string;
+    leagueName: string;
+    leagueCode: string;
+    season: string;
+    kickoffUtc: string;
+    kickoffCot: string;
+    homeTeamId: string;
+    homeTeamName: string;
+    awayTeamId: string;
+    awayTeamName: string;
+    venue?: string;
+    status: Match['status'];
+    verified: boolean;
+    fotmobMatchId?: string;
+    sourceMeta: SourceMeta;
+  };
+  referee: VerifiedRefereeInfo;
+  home: VerifiedTeamSummary;
+  away: VerifiedTeamSummary;
+  h2h: {
+    status: ValidationStatus;
+    note: string;
+    matches: VerifiedHistoricalMatch[];
+    officialCount: number;
+    friendlyCount: number;
+    sourceMeta: SourceMeta;
+  };
+  officialMatchStats?: {
+    status: ValidationStatus;
+    sourceMeta: SourceMeta;
+    stats?: VerifiedMatchStats | null;
+    hasXg: boolean;
+    events?: Match['events'];
+    rosters?: Match['rosters'];
+    lineupConfirmed?: boolean;
+  };
+  modelEstimates: {
+    isOfficial: false;
+    disclaimer: string;
+    sampleAdequate: boolean;
+    sampleNote: string;
+    homeWinProb: number | null;
+    drawProb: number | null;
+    awayWinProb: number | null;
+    over25Prob: number | null;
+    bttsProb: number | null;
+    expectedGoalsHome: number | null;
+    expectedGoalsAway: number | null;
+    recommendedPick: {
+      available: boolean;
+      market?: string;
+      marketCategory?: string;
+      selection?: string;
+      betanoOdd?: number;
+      betplayOdd?: number;
+      bookmakerOdd?: number;
+      fairOdd?: number;
+      expectedValue?: number;
+      impliedProb?: number;
+      rationale?: string;
+      contextTag?: string;
+      confidenceLabel?: string;
+      abstainReason?: string;
+    };
+  };
+}
+
+export interface VerifiedRefereeInfo {
+  name: string;
+  country?: string;
+  league?: string;
+  state?: RefereeVeracityState;
+  matchesCount?: number | null;
+  yellowAvg?: number | null;
+  redTotal?: number | null;
+  foulsAvg?: number | null;
+  penaltiesAvg?: number | null;
+  trendDescription?: string;
+  sourceMeta?: SourceMeta;
+}
+
+export type VerifiedMatchStats = Partial<DetailedMatchStats> & { source?: string };
