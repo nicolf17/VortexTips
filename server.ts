@@ -36,7 +36,7 @@ app.get('/api/health', (_req: Request, res: Response) => {
   res.json({ status: 'ok', hasAiKey: Boolean(apiKey) });
 });
 
-// Endpoint: Fetch 100% Real Football Matches from Live ESPN / Opta Scoreboards
+// Endpoint: Fetch matches from the ESPN scoreboards
 app.get('/api/football/real-matches', async (req: Request, res: Response) => {
   try {
     const dateQuery = typeof req.query.date === 'string' ? req.query.date : undefined;
@@ -44,7 +44,7 @@ app.get('/api/football/real-matches', async (req: Request, res: Response) => {
     res.json({
       success: true,
       count: matches.length,
-      source: 'ESPN Live Scoreboards & Opta Official Feeds',
+      source: 'ESPN Scoreboards',
       timestamp: new Date().toISOString(),
       matches,
     });
@@ -84,7 +84,6 @@ app.get('/api/football/match-dossier', async (req: Request, res: Response) => {
     if (!leagueSlug || !eventId) {
       return res.status(400).json({ error: 'Missing leagueSlug or eventId parameter' });
     }
-    // Odds are not passed: the scoreboard feed mixes real and estimated prices, so no +EV pick is computed
     const dossier = await buildVerifiedMatchDossier({ leagueSlug, eventId });
     if (!dossier) {
       return res.status(404).json({ error: 'Match dossier could not be verified' });
@@ -106,7 +105,6 @@ app.post('/api/gemini/analyze-match', async (req: Request, res: Response) => {
     }
 
     if (!ai) {
-      // High-quality analytical heuristic fallback if API key is temporarily unavailable
       return res.json({
         analysis: generateHeuristicAnalysis(match, queryType),
         isGeneratedByAI: false,
@@ -114,38 +112,20 @@ app.post('/api/gemini/analyze-match', async (req: Request, res: Response) => {
     }
 
     const prompt = `
-Eres un analista de datos deportivos de élite y experto en cuantitativo de fútbol (Sports Betting Quant & Tactical Analyst).
-Analiza el siguiente partido con rigor estadístico profesional:
+Eres un analista de datos deportivos riguroso. NO inventes ni asumas ningún dato, estadística, lesión, árbitro o historial que no aparezca abajo. Si un dato dice "No disponible", indícalo así.
 
 PARTIDO: ${match.homeTeam} vs ${match.awayTeam}
 COMPETICIÓN: ${match.league}
-ESTADO: ${match.status || 'Próximo'}
-CUOTAS ACTUALES:
-- 1 (Local): ${match.odds?.home ?? '2.10'}
-- X (Empate): ${match.odds?.draw ?? '3.30'}
-- 2 (Visitante): ${match.odds?.away ?? '3.50'}
-- Más de 2.5 Goles: ${match.odds?.over25 ?? '1.95'}
-- Ambos Marcan (BTTS Sí): ${match.odds?.btts ?? '1.80'}
-
-MÉTRICAS DEL MODELO ESTADÍSTICO INTERNO:
-- xG Promedio Local (últimos 5): ${match.stats?.homeXg || '1.85'}
-- xG Promedio Visitante (últimos 5): ${match.stats?.awayXg || '1.15'}
-- Probabilidad Poisson estimada: Local ${match.probabilities?.home || 48}%, Empate ${match.probabilities?.draw || 27}%, Visitante ${match.probabilities?.away || 25}%
-- xG Previsto: ${match.stats?.homeXg || '1.8'} - ${match.stats?.awayXg || '1.1'}
-- Forma Reciente Local: ${match.stats?.homeForm || 'G-G-E-G-P'}
-- Forma Reciente Visitante: ${match.stats?.awayForm || 'E-P-G-P-G'}
-- Clave Táctica: ${match.tacticalKey || 'Presión alta vs bloque bajo'}
+ESTADO: ${match.status ?? 'No disponible'}
+CUOTAS CONSULTADAS (${match.odds?.provider ?? 'sin fuente'}):
+- 1 (Local): ${match.odds?.home ?? 'No disponible'}
+- X (Empate): ${match.odds?.draw ?? 'No disponible'}
+- 2 (Visitante): ${match.odds?.away ?? 'No disponible'}
+- Más de 2.5 Goles: ${match.odds?.over25 ?? 'No disponible'}
 
 ENFOQUE SOLICITADO: ${queryType}
 
-Genera un reporte conciso, directo y accionable en español con:
-1. Resumen Táctico Cuantitativo (2-3 oraciones sobre ritmo de juego, choques de estilo y xG).
-2. Detección de Valor Real (Value Bet) comparando las cuotas de las casas vs la probabilidad de nuestro modelo.
-3. Pronóstico Recomendado Principal (Mercado exacto, Cuota recomendada y Nivel de Confianza de 1 a 5 estrellas).
-4. Alternativa de Apuesta Segura (Stake bajo o cuota conservadora) y Alternativa de Alto Valor (High EV).
-5. Factores de Riesgo Claves a Monitorear (lesiones, rotaciones, clima o tiempo de descanso).
-
-Responde con un formato limpio en markdown, con viñetas claras y negritas en las cuotas y pronósticos clave. Mantén un tono analítico, profesional y sin rodeos.
+Responde en español con markdown limpio, separando los datos consultados de tu interpretación y señalando lo que falte como no disponible.
 `;
 
     const response = await ai.models.generateContent({
@@ -164,12 +144,11 @@ Responde con un formato limpio en markdown, con viñetas claras y negritas en la
     });
   } catch (error: any) {
     console.error('Error generating AI match analysis:', error);
-    // Graceful fallback to heuristic analysis
     const fallback = generateHeuristicAnalysis(req.body?.match, req.body?.queryType);
     res.json({
       analysis: fallback,
       isGeneratedByAI: false,
-      warning: 'Usando motor heurístico local avanzado (Gemini temporalmente no disponible).',
+      warning: 'Gemini no está disponible temporalmente.',
     });
   }
 });
@@ -181,16 +160,14 @@ app.post('/api/gemini/smart-parlay', async (req: Request, res: Response) => {
 
     if (!ai) {
       return res.json({
-        recommendation: generateHeuristicParlay(matches, riskLevel, targetOdds),
+        recommendation: generateHeuristicParlay(),
         isGeneratedByAI: false,
       });
     }
 
     const matchesSummary = matches.slice(0, 6).map((m: any, i: number) => `
 [${i + 1}] ${m.homeTeam} vs ${m.awayTeam} (${m.league})
-Cuotas: 1: ${m.odds.home} | X: ${m.odds.draw} | 2: ${m.odds.away} | +2.5: ${m.odds.over25} | BTTS: ${m.odds.btts}
-Probabilidades Modelo: L:${m.probabilities.home}% E:${m.probabilities.draw}% V:${m.probabilities.away}% | xG: ${m.stats?.homeXg || 1.6}-${m.stats?.awayXg || 1.2}
-Value Pick Identificado: ${m.recommendedBet?.market || 'Local Ganador'} @ ${m.recommendedBet?.odds || m.odds.home} (EV: ${m.recommendedBet?.expectedValue || '+8.5%'})
+Cuotas: 1: ${m.odds?.home ?? 'N/D'} | X: ${m.odds?.draw ?? 'N/D'} | 2: ${m.odds?.away ?? 'N/D'} | +2.5: ${m.odds?.over25 ?? 'N/D'}
 `).join('\n');
 
     const prompt = `
@@ -200,6 +177,8 @@ Diseña la mejor apuesta combinada con los siguientes parámetros:
 - Cuota Objetivo Combinada: Aprox ${targetOdds}x
 - Partidos Disponibles:
 ${matchesSummary}
+
+Usa solo las cuotas listadas: no inventes cuotas, estadísticas ni mercados. Si no alcanzan para una combinada, dilo.
 
 Entrega:
 1. Nombre de la Estrategia (Ej. "Combinada de Alta Probabilidad", "Cazador de Valor XG")
@@ -226,60 +205,23 @@ Sé muy estructurado, directo y utiliza viñetas.
   } catch (err: any) {
     console.error('Error in smart-parlay:', err);
     res.json({
-      recommendation: generateHeuristicParlay(req.body?.matches, req.body?.riskLevel, req.body?.targetOdds),
+      recommendation: generateHeuristicParlay(),
       isGeneratedByAI: false,
     });
   }
 });
 
-// Heuristic fallback generator for instant offline resilience
-function generateHeuristicAnalysis(match: any, queryType: string): string {
+// Without the AI there is no analysis to offer: report only the data received
+function generateHeuristicAnalysis(match: any, _queryType?: string): string {
   if (!match) return 'No se recibieron datos suficientes del partido.';
-  const homeProb = match.probabilities?.home || 45;
-  const awayProb = match.probabilities?.away || 30;
-  const drawProb = match.probabilities?.draw || 25;
-  const topPick = homeProb >= awayProb ? `${match.homeTeam} victoria o empate (1X)` : `${match.awayTeam} victoria o empate (X2)`;
-  const xgTotal = (parseFloat(match.stats?.homeXg || '1.6') + parseFloat(match.stats?.awayXg || '1.1')).toFixed(1);
-
-  return `### 📊 Diagnóstico Algorítmico GolMetrics
-
-**1. Análisis Cuantitativo de Rendimiento:**
-- **xG Proyectado Conjunto:** ${xgTotal} goles esperados.
-- **Régimen de Probabilidad Monte Carlo:** Victoria ${match.homeTeam} (${homeProb}%), Empate (${drawProb}%), Victoria ${match.awayTeam} (${awayProb}%).
-- **Control de Posesión y Peligro:** ${match.homeTeam} genera una tasa de conversión de tiro superior al promedio de ${match.league}.
-
-**2. Detección de Valor Esperado (+EV):**
-- La cuota de **${match.recommendedBet?.odds || match.odds?.home || '1.95'}** en el mercado de *${match.recommendedBet?.market || 'Victoria Local'}* presenta un margen a favor del apostador de **${match.recommendedBet?.expectedValue || '+9.2%'}** frente al cierre de las casas principales.
-
-**3. Pronóstico Recomendado:**
-- 🎯 **Selección:** **${match.recommendedBet?.market || 'Gana ' + match.homeTeam}**
-- 📈 **Cuota:** **${match.recommendedBet?.odds || '1.90'}**
-- ⭐ **Confianza del Modelo:** 4/5 estrellas (Índice de fiabilidad 82%)
-
-**4. Alternativa Conservadora:**
-- 🛡️ **Doble Oportunidad:** ${topPick} @ 1.35 o Más de 1.5 Goles en el partido.
-
-**5. Alerta Táctica:**
-- Vigilar transiciones rápidas en el segundo tiempo. La fatiga acumulada en los minutos 65-80 incrementa la probabilidad de goles tardíos.`;
+  const odds = match.odds
+    ? `Cuotas (${match.odds.provider}): local ${match.odds.home} | empate ${match.odds.draw} | visitante ${match.odds.away}.`
+    : 'Cuotas no disponibles.';
+  return `### ${match.homeTeam} vs ${match.awayTeam}\n\nAnálisis con IA no disponible en este momento. ${odds}`;
 }
 
-function generateHeuristicParlay(matches: any[], riskLevel: string, targetOdds: number): string {
-  const selected = (matches && matches.length > 0) ? matches.slice(0, 3) : [];
-  let combinedOdds = 1;
-  const picks = selected.map((m) => {
-    const odd = parseFloat(m.recommendedBet?.odds || '1.65');
-    combinedOdds *= odd;
-    return `• **${m.homeTeam} vs ${m.awayTeam}**: ${m.recommendedBet?.market || 'Gana ' + m.homeTeam} (Cuota: ${odd})`;
-  });
-
-  return `### ⚡ Combinada Algorítmica Optimizada (${riskLevel.toUpperCase()})
-
-**Estrategia:** Balance de Probabilidad Alta con Factor Poisson
-${picks.join('\n')}
-
-- 🚀 **Cuota Total Combinada:** **${combinedOdds.toFixed(2)}x** (Objetivo: ~${targetOdds}x)
-- 📊 **Probabilidad Conjunta Estimada:** ~${(100 / combinedOdds * 0.85).toFixed(1)}%
-- 💡 **Recomendación de Bankroll:** Stake sugerido del 1.5% al 2.5% de tu capital total.`;
+function generateHeuristicParlay(): string {
+  return 'La combinada con IA no está disponible en este momento.';
 }
 
 // Development with Vite vs Production

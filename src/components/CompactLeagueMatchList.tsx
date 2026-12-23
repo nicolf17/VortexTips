@@ -192,39 +192,6 @@ export const CompactLeagueMatchList: React.FC<CompactLeagueMatchListProps> = ({
                   // 12-hour Colombia kickoff time (e.g. "2:00 PM", "7:30 PM")
                   const time12h = formatColombia12h(match.kickoffTime);
 
-                  // Extract authentic odds with Betano & BetPlay average
-                  const betano = match.odds?.betano || {
-                    home: match.odds?.home ?? 1.95,
-                    draw: match.odds?.draw ?? 3.3,
-                    away: match.odds?.away ?? 4.1,
-                    over25: match.odds?.over25 ?? 1.85,
-                    bttsYes: match.odds?.bttsYes ?? 1.88,
-                    cornersOver85: match.odds?.cornersOver85 ?? 1.72,
-                  };
-
-                  const betplay = match.odds?.betplay || {
-                    home: match.odds?.home ? match.odds.home + 0.02 : 1.98,
-                    draw: match.odds?.draw ? match.odds.draw - 0.02 : 3.28,
-                    away: match.odds?.away ? match.odds.away + 0.04 : 4.15,
-                    over25: match.odds?.over25 ? match.odds.over25 - 0.02 : 1.83,
-                    bttsYes: match.odds?.bttsYes ? match.odds.bttsYes - 0.01 : 1.86,
-                    cornersOver85: match.odds?.cornersOver85 ? match.odds.cornersOver85 + 0.02 : 1.75,
-                  };
-
-                  // ML (1X2) Average Odds
-                  const homeAvg = ((betano.home + betplay.home) / 2).toFixed(2);
-                  const drawAvg = ((betano.draw + betplay.draw) / 2).toFixed(2);
-                  const awayAvg = ((betano.away + betplay.away) / 2).toFixed(2);
-
-                  // AA (Ambos Anotan / BTTS) Average Odd
-                  const aaAvg = ((betano.bttsYes + betplay.bttsYes) / 2).toFixed(2);
-
-                  // Corners Line: default calibrated around ~1.65 - 1.75
-                  const cornersAvg = (
-                    ((betano.cornersOver85 || 1.72) + (betplay.cornersOver85 || 1.75)) /
-                    2
-                  ).toFixed(2);
-
                   return (
                     <div
                       key={match.id}
@@ -352,35 +319,22 @@ export const CompactLeagueMatchList: React.FC<CompactLeagueMatchListProps> = ({
 
                       {/* Right Side: Exact requested Odds Columns with light blue highlighting */}
                       <div className="flex items-center justify-between md:justify-end gap-2 shrink-0 pt-2 md:pt-0 border-t md:border-t-0 border-slate-800/80">
-                        {/* ML (Moneyline 1X2) Box */}
                         <div
                           className="bg-[#0e223d] border border-sky-500/30 rounded-lg px-2 py-1 flex items-center gap-1.5 text-[11px] font-mono text-slate-300 shadow-2xs"
-                          title={`Cuotas 1X2 (Promedio Betano & BetPlay): Local ${homeAvg} | Empate ${drawAvg} | Visita ${awayAvg}`}
+                          title={match.odds ? `Cuotas 1X2 (${match.odds.provider})` : 'Cuotas no disponibles'}
                         >
                           <span className="text-[10px] text-sky-400 font-sans font-bold">1X2</span>
-                          <span className="font-bold text-white">{homeAvg}</span>
-                          <span className="text-slate-600">|</span>
-                          <span className="text-slate-400 hidden sm:inline">{drawAvg}</span>
-                          <span className="text-slate-600 hidden sm:inline">|</span>
-                          <span className="font-bold text-white">{awayAvg}</span>
-                        </div>
-
-                        {/* AA (Ambos Anotan / BTTS) Box with light blue highlight */}
-                        <div
-                          className="bg-[#0e223d] border border-sky-500/30 rounded-lg px-2 py-1 flex items-center gap-1 text-[11px] font-mono text-slate-300 shadow-2xs"
-                          title="Ambos Equipos Anotan (AA: Sí)"
-                        >
-                          <span className="text-[10px] text-sky-400 font-sans font-bold">AA</span>
-                          <span className="font-bold text-sky-200">{aaAvg}</span>
-                        </div>
-
-                        {/* Corners (+8.5c) Box */}
-                        <div
-                          className="bg-[#141d2a] border border-slate-750 rounded-lg px-2 py-1 flex items-center gap-1 text-[11px] font-mono text-slate-300 shadow-2xs"
-                          title="Línea de Córners (+8.5 Córners Totales)"
-                        >
-                          <span className="text-[10px] text-emerald-400 font-sans font-bold">+8.5c</span>
-                          <span className="font-bold text-emerald-200">{cornersAvg}</span>
+                          {match.odds ? (
+                            <>
+                              <span className="font-bold text-white">{match.odds.home.toFixed(2)}</span>
+                              <span className="text-slate-600">|</span>
+                              <span className="text-slate-400">{match.odds.draw.toFixed(2)}</span>
+                              <span className="text-slate-600">|</span>
+                              <span className="font-bold text-white">{match.odds.away.toFixed(2)}</span>
+                            </>
+                          ) : (
+                            <span className="text-slate-400 font-sans">N/D</span>
+                          )}
                         </div>
 
                         {/* Quick Stats trigger button */}

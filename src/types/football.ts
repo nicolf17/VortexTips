@@ -1,16 +1,3 @@
-export interface TeamStats {
-  xG: number;
-  xGA: number;
-  possession: number;
-  shotsOnTarget: number;
-  cornersAvg: number;
-  cleanSheets: number;
-  goalsScoredAvg: number;
-  goalsConcededAvg: number;
-  form: ('W' | 'D' | 'L')[];
-  tacticalStyle: string;
-}
-
 export interface DetailedMatchStats {
   shotsTotal: [number, number];
   shotsOnTarget: [number, number];
@@ -29,90 +16,13 @@ export interface DetailedMatchStats {
   xg: [number, number];
 }
 
-export interface RefereeInfo {
-  name: string;
-  country: string;
-  matchesCount: number;
-  yellowAvg: number; // e.g. 5.4 amarillas/partido
-  redTotal: number;
-  foulsAvg: number;  // e.g. 24.2 faltas/partido
-  penaltiesAvg: number; // e.g. 0.38 penaltis/partido
-  trendDescription: string;
-}
-
-export interface DataIntegrity {
-  status: 'VERIFIED' | 'WARNING';
-  source: string;
-  lastSync: string;
-  discrepancyNote?: string;
-}
-
-export interface BookmakerOddDetail {
-  bookmaker: 'Betano' | 'BetPlay';
-  home: number;
-  draw: number;
-  away: number;
-  over25: number;
-  under25: number;
-  bttsYes: number;
-  bttsNo: number;
-  cornersOver85?: number;
-  cornersOver95?: number;
-}
-
 export interface MatchOdds {
   home: number;
   draw: number;
   away: number;
-  over25: number;
-  under25: number;
-  bttsYes: number;
-  bttsNo: number;
-  cornersOver85?: number;
-  cornersOver95?: number;
-  provider?: string;
-  hasRealOdds?: boolean;
-  betano?: BookmakerOddDetail;
-  betplay?: BookmakerOddDetail;
-  homeMove?: 'up' | 'down' | 'stable';
-  awayMove?: 'up' | 'down' | 'stable';
-  bookmakers?: {
-    name: string;
-    home: number;
-    draw: number;
-    away: number;
-    over25: number;
-  }[];
-}
-
-export interface ModelProbabilities {
-  homeWin: number;
-  draw: number;
-  awayWin: number;
-  over15: number;
-  over25: number;
-  under25: number;
-  btts: number;
-  confidenceScore: number;
-  predictedScore: {
-    home: number;
-    away: number;
-  };
-  scoreMatrix: {
-    score: string;
-    prob: number;
-  }[];
-}
-
-export interface ValueBet {
-  isDetected: boolean;
-  market: string;
-  selection: string;
-  bookmakerOdd: number;
-  fairOdd: number;
-  expectedValue: number;
-  edgeDescription: string;
-  recommendedStakePct: number;
+  over25?: number;
+  under25?: number;
+  provider: string;
 }
 
 export interface Match {
@@ -129,42 +39,22 @@ export interface Match {
   dateKey: string;
   dateFormatted: string;
   stadium: string;
-  refereeInfo?: RefereeInfo;
-  dataIntegrity: DataIntegrity;
+  refereeName?: string;
   
   homeTeam: {
     name: string;
     shortName: string;
     logo: string;
-    rank: number;
-    stats: TeamStats;
   };
   
   awayTeam: {
     name: string;
     shortName: string;
     logo: string;
-    rank: number;
-    stats: TeamStats;
   };
 
-  odds: MatchOdds;
-  probabilities: ModelProbabilities;
-  valueBet: ValueBet;
-  detailedStats: DetailedMatchStats;
-  
-  tacticalPreview: string;
-  keyAbsences: {
-    home: string[];
-    away: string[];
-  };
-  h2h?: {
-    date: string;
-    home: string;
-    away: string;
-    score: string;
-    winner: 'home' | 'away' | 'draw';
-  }[];
+  odds?: MatchOdds;
+  detailedStats?: VerifiedMatchStats;
   events?: Array<{
     type: string;
     minute: string;
@@ -185,29 +75,6 @@ export interface Match {
     benchHome?: Array<{ name: string; position: string; jersey: string }>;
     benchAway?: Array<{ name: string; position: string; jersey: string }>;
   };
-}
-
-export interface PlayerProfile {
-  id: string;
-  name: string;
-  team: string;
-  league: string;
-  position: string;
-  number: number;
-  photoUrl: string;
-  matchesPlayed: number;
-  goals: number;
-  assists: number;
-  goalsPer90: number;
-  shotsPer90: number;
-  shotsOnTargetPer90: number;
-  foulsDrawnPer90: number;
-  foulsCommittedPer90: number;
-  yellowCards: number;
-  redCards: number;
-  offsidesPer90: number;
-  passAccuracy: number;
-  propsRadarTrend: string;
 }
 
 export interface BetSelection {
@@ -386,22 +253,6 @@ export interface VerifiedMatchDossier {
     bttsProb: number | null;
     expectedGoalsHome: number | null;
     expectedGoalsAway: number | null;
-    recommendedPick: {
-      available: boolean;
-      market?: string;
-      marketCategory?: string;
-      selection?: string;
-      betanoOdd?: number;
-      betplayOdd?: number;
-      bookmakerOdd?: number;
-      fairOdd?: number;
-      expectedValue?: number;
-      impliedProb?: number;
-      rationale?: string;
-      contextTag?: string;
-      confidenceLabel?: string;
-      abstainReason?: string;
-    };
   };
 }
 

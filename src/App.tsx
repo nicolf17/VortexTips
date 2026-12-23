@@ -1,14 +1,12 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { Match } from './types/football';
-import { VORTEX_MATCHES, COMPETITIONS_SIDEBAR } from './data/mockMatches';
+import { COMPETITIONS_SIDEBAR } from './data/competitions';
 import { fetchLiveFootballMatches } from './services/api';
 import { Header } from './components/Header';
 import { DayRadarBanner } from './components/DayRadarBanner';
 import { CompactLeagueMatchList } from './components/CompactLeagueMatchList';
-import { CleanMatchCard } from './components/CleanMatchCard';
 import { CompetitionsModal } from './components/CompetitionsModal';
 import { FlashscoreDetailModal } from './components/FlashscoreDetailModal';
-import { RadarAnalysisModal } from './components/RadarAnalysisModal';
 import { MobileNav } from './components/MobileNav';
 import { SearchModule } from './components/SearchModule';
 import { DisciplineModule } from './components/DisciplineModule';
@@ -50,8 +48,8 @@ export default function App() {
   const [searchQuery, setSearchQuery] = useState<string>('');
   
   // Real match state
-  const [matches, setMatches] = useState<Match[]>(VORTEX_MATCHES);
-  const [isLoadingMatches, setIsLoadingMatches] = useState<boolean>(false);
+  const [matches, setMatches] = useState<Match[]>([]);
+  const [isLoadingMatches, setIsLoadingMatches] = useState<boolean>(true);
   const [lastApiSync, setLastApiSync] = useState<string>(getColombiaCurrentTimeStr());
 
   // Favorite match IDs (Match-level favorites)
@@ -285,7 +283,7 @@ export default function App() {
         const homeShort = m.homeTeam?.shortName?.toLowerCase() || '';
         const awayShort = m.awayTeam?.shortName?.toLowerCase() || '';
         const league = m.league?.toLowerCase() || '';
-        const referee = m.refereeInfo?.name?.toLowerCase() || '';
+        const referee = m.refereeName?.toLowerCase() || '';
         if (
           !home.includes(q) &&
           !away.includes(q) &&
@@ -358,7 +356,7 @@ export default function App() {
               </div>
             </div>
 
-            {/* DayRadarBanner: Strictly showing hottest real markets for the selected day */}
+            {/* DayRadarBanner: model estimates from verified dossiers for the selected day */}
             <DayRadarBanner
               selectedDate={selectedDate}
               onOpenRadarAnalysis={(m) => setSelectedMatchForRadarModal(m)}
@@ -624,8 +622,9 @@ export default function App() {
         onClose={() => setSelectedMatchForModal(null)}
       />
 
-      {/* Radar Statistical Analysis Modal */}
-      <RadarAnalysisModal
+      {/* Same match detail, opened from the radar on the model tab */}
+      <FlashscoreDetailModal
+        initialTab="form"
         match={selectedMatchForRadarModal}
         isOpen={Boolean(selectedMatchForRadarModal)}
         onClose={() => setSelectedMatchForRadarModal(null)}

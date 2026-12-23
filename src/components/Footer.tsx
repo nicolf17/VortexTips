@@ -47,7 +47,7 @@ export const Footer: React.FC<FooterProps> = ({
               </span>
             </button>
             <p className="text-slate-400 text-xs leading-relaxed">
-              Plataforma independiente de inteligencia deportiva, estadísticas avanzadas y comparador de cuotas promedio de Betano y BetPlay.
+              Plataforma independiente de inteligencia deportiva, estadísticas y estimaciones basadas en resultados verificados.
             </p>
             <div className="pt-1">
               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-slate-800 text-slate-300 border border-slate-700 text-[11px] font-semibold">
@@ -86,7 +86,7 @@ export const Footer: React.FC<FooterProps> = ({
                   className="hover:text-white transition-colors flex items-center gap-1.5 cursor-pointer"
                 >
                   <Search className="w-3.5 h-3.5 text-slate-400" />
-                  Buscador de Jugadores & Árbitros
+                  Buscador de Partidos
                 </button>
               </li>
               <li>
@@ -130,7 +130,7 @@ export const Footer: React.FC<FooterProps> = ({
               Integridad de Datos
             </h4>
             <p className="text-slate-400 text-xs leading-relaxed">
-              Las cuotas mostradas representan el promedio ponderado oficial entre Betano y BetPlay para fines de análisis cuantitativo.
+              Las cuotas son las publicadas por ESPN, con su proveedor indicado. Cuando un dato no está publicado, se muestra como no disponible.
             </p>
             <div className="mt-3 p-3 bg-[#172032] rounded-xl border border-slate-750 text-[11px] text-slate-400">
               <span className="text-emerald-400 font-bold block mb-1">✓ Fechas Reales en Tiempo Real</span>

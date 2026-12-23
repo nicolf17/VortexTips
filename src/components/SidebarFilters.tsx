@@ -1,5 +1,5 @@
 import React from 'react';
-import { COMPETITIONS_SIDEBAR } from '../data/mockMatches';
+import { COMPETITIONS_SIDEBAR } from '../data/competitions';
 import { Radio } from 'lucide-react';
 
 interface SidebarFiltersProps {

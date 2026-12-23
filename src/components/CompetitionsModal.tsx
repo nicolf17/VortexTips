@@ -6,7 +6,7 @@ import {
   Check,
   Star,
 } from 'lucide-react';
-import { COMPETITIONS_SIDEBAR } from '../data/mockMatches';
+import { COMPETITIONS_SIDEBAR } from '../data/competitions';
 import { CountryFlag } from './CountryFlag';
 
 interface CompetitionsModalProps {

@@ -1,4 +1,5 @@
-// Real-World Football Data Service from ESPN & Opta Official Feeds
+import type { Match, MatchOdds, VerifiedMatchStats } from '../src/types/football.ts';
+// Real-World Football Data Service from ESPN
 const TEAM_TRANSLATIONS: Record<string, string> = {
   'bayern munich': 'Bayern de Múnich',
   'bayern munchen': 'Bayern de Múnich',
@@ -165,56 +166,16 @@ export interface RawEspnMatch {
     score: number | null;
     record?: string;
   };
-  odds: {
-    home: number;
-    draw: number;
-    away: number;
-    over25: number;
-    under25: number;
-    bttsYes: number;
-    bttsNo: number;
-    cornersOver85?: number;
-    provider: string;
-    hasRealOdds?: boolean;
-    betano?: any;
-    betplay?: any;
-  };
-  detailedStats: {
-    shotsTotal: [number, number];
-    shotsOnTarget: [number, number];
-    shotsOffTarget: [number, number];
-    blockedShots: [number, number];
-    possession: [number, number];
-    passesTotal: [number, number];
-    passesCompleted: [number, number];
-    passAccuracy: [number, number];
-    fouls: [number, number];
-    yellowCards: [number, number];
-    redCards: [number, number];
-    offsides: [number, number];
-    corners: [number, number];
-    saves: [number, number];
-    xg: [number, number];
-  };
-  refereeInfo?: {
-    name: string;
-    country: string;
-    yellowAvg: number;
-    redTotal: number;
-    foulsAvg: number;
-    penaltiesAvg: number;
-    trendDescription: string;
-  };
+  odds?: MatchOdds;
+  detailedStats?: VerifiedMatchStats;
+  refereeName?: string;
   events?: Array<{
     type: string;
     minute: string;
     text: string;
     team?: 'home' | 'away';
   }>;
-  rosters?: {
-    home: Array<{ name: string; position: string; jersey: string }>;
-    away: Array<{ name: string; position: string; jersey: string }>;
-  };
+  rosters?: Match['rosters'];
 }
 
 export const LEAGUES_CONFIG = [
@@ -331,43 +292,38 @@ export async function fetchExactMatchStats(leagueSlug: string, eventId: string) 
   try {
     const data = await fetchRawMatchSummary(leagueSlug, eventId);
     if (!data) return null;
-    const teams = data.boxscore?.teams;
-    if (!teams || teams.length < 2) return null;
+    const teams: any[] = data.boxscore?.teams || [];
 
-    const getStat = (teamIdx: number, statName: string): number => {
-      const st = teams[teamIdx]?.statistics?.find((s: any) => s.name === statName);
-      if (!st) return 0;
-      const val = parseFloat(st.displayValue);
-      return isNaN(val) ? 0 : val;
+    // Only values ESPN actually reported for both teams; anything missing stays undefined
+    const getPair = (statName: string): [number, number] | undefined => {
+      const [home, away] = [0, 1].map((idx) =>
+        parseFloat(teams[idx]?.statistics?.find((st: any) => st.name === statName)?.displayValue)
+      );
+      return Number.isNaN(home) || Number.isNaN(away) ? undefined : [home, away];
     };
 
-    const homeShots = getStat(0, 'totalShots');
-    const awayShots = getStat(1, 'totalShots');
-    const homeOnTarget = getStat(0, 'shotsOnTarget');
-    const awayOnTarget = getStat(1, 'shotsOnTarget');
-    const homePoss = getStat(0, 'possessionPct') || 50;
-    const awayPoss = getStat(1, 'possessionPct') || (100 - homePoss);
-    const homeFouls = getStat(0, 'foulsCommitted');
-    const awayFouls = getStat(1, 'foulsCommitted');
-    const homeYellows = getStat(0, 'yellowCards');
-    const awayYellows = getStat(1, 'yellowCards');
-    const homeReds = getStat(0, 'redCards');
-    const awayReds = getStat(1, 'redCards');
-    const homeOffsides = getStat(0, 'offsides');
-    const awayOffsides = getStat(1, 'offsides');
-    const homeCorners = getStat(0, 'wonCorners');
-    const awayCorners = getStat(1, 'wonCorners');
-    const homeSaves = getStat(0, 'saves');
-    const awaySaves = getStat(1, 'saves');
-    const homePasses = getStat(0, 'totalPasses');
-    const awayPasses = getStat(1, 'totalPasses');
-    const homePassAcc = getStat(0, 'accuratePasses');
-    const awayPassAcc = getStat(1, 'accuratePasses');
-    const homeBlocked = getStat(0, 'blockedShots');
-    const awayBlocked = getStat(1, 'blockedShots');
+    const possession = getPair('possessionPct');
+    const stats: VerifiedMatchStats = {
+      possession: possession && [Math.round(possession[0]), Math.round(possession[1])],
+      shotsTotal: getPair('totalShots'),
+      shotsOnTarget: getPair('shotsOnTarget'),
+      blockedShots: getPair('blockedShots'),
+      corners: getPair('wonCorners'),
+      fouls: getPair('foulsCommitted'),
+      yellowCards: getPair('yellowCards'),
+      redCards: getPair('redCards'),
+      offsides: getPair('offsides'),
+      saves: getPair('saves'),
+      passesTotal: getPair('totalPasses'),
+      passesCompleted: getPair('accuratePasses'),
+    };
+    const detailedStats = Object.values(stats).some(Boolean)
+      ? { ...stats, source: 'ESPN Summary Boxscore' }
+      : undefined;
 
     // Parse events (goals, cards, substitutions)
     const events: Array<{ type: string; minute: string; text: string; team?: 'home' | 'away' }> = [];
+    const homeTeamId = data.header?.competitions?.[0]?.competitors?.find((c: any) => c.homeAway === 'home')?.team?.id;
     if (Array.isArray(data.keyEvents)) {
       data.keyEvents.forEach((ev: any) => {
         if (ev.type?.text && ev.text) {
@@ -375,53 +331,38 @@ export async function fetchExactMatchStats(leagueSlug: string, eventId: string) 
             type: ev.type.text,
             minute: ev.clock?.displayValue || '',
             text: ev.text,
-            team: ev.team?.id === teams[0]?.team?.id ? 'home' : 'away',
+            team: !ev.team?.id || !homeTeamId ? undefined : String(ev.team.id) === String(homeTeamId) ? 'home' : 'away',
           });
         }
       });
     }
 
     // Parse lineups/rosters
-    let rosters: { home: any[]; away: any[] } | undefined = undefined;
-    if (Array.isArray(data.rosters) && data.rosters.length >= 2) {
+    let rosters: Match['rosters'];
+    const [homeRoster, awayRoster] = Array.isArray(data.rosters) ? data.rosters : [];
+    const pickPlayers = (team: any, starter: boolean) =>
+      (team?.roster || [])
+        .filter((p: any) => Boolean(p.starter) === starter)
+        .map((p: any) => ({
+          name: p.athlete?.displayName || p.athlete?.shortName || 'Jugador',
+          position: p.position?.displayName || p.position?.abbreviation || '',
+          jersey: p.jersey || '-',
+        }));
+    const homeStarters = pickPlayers(homeRoster, true);
+    const awayStarters = pickPlayers(awayRoster, true);
+    if (homeStarters.length && awayStarters.length) {
       rosters = {
-        home: (data.rosters[0]?.roster || []).slice(0, 11).map((p: any) => ({
-          name: p.athlete?.displayName || p.athlete?.shortName || 'Jugador',
-          position: p.position?.displayName || p.position?.abbreviation || 'Titular',
-          jersey: p.jersey || '-',
-        })),
-        away: (data.rosters[1]?.roster || []).slice(0, 11).map((p: any) => ({
-          name: p.athlete?.displayName || p.athlete?.shortName || 'Jugador',
-          position: p.position?.displayName || p.position?.abbreviation || 'Titular',
-          jersey: p.jersey || '-',
-        })),
+        formationHome: homeRoster.formation,
+        formationAway: awayRoster.formation,
+        home: homeStarters,
+        away: awayStarters,
+        benchHome: pickPlayers(homeRoster, false),
+        benchAway: pickPlayers(awayRoster, false),
       };
     }
 
     const result = {
-      detailedStats: {
-        shotsTotal: [homeShots, awayShots] as [number, number],
-        shotsOnTarget: [homeOnTarget, awayOnTarget] as [number, number],
-        shotsOffTarget: [Math.max(0, homeShots - homeOnTarget - homeBlocked), Math.max(0, awayShots - awayOnTarget - awayBlocked)] as [number, number],
-        blockedShots: [homeBlocked, awayBlocked] as [number, number],
-        possession: [Math.round(homePoss), Math.round(awayPoss)] as [number, number],
-        passesTotal: [homePasses, awayPasses] as [number, number],
-        passesCompleted: [homePassAcc, awayPassAcc] as [number, number],
-        passAccuracy: [
-          homePasses > 0 ? Math.round((homePassAcc / homePasses) * 100) : 82,
-          awayPasses > 0 ? Math.round((awayPassAcc / awayPasses) * 100) : 80,
-        ] as [number, number],
-        fouls: [homeFouls, awayFouls] as [number, number],
-        yellowCards: [homeYellows, awayYellows] as [number, number],
-        redCards: [homeReds, awayReds] as [number, number],
-        offsides: [homeOffsides, awayOffsides] as [number, number],
-        corners: [homeCorners, awayCorners] as [number, number],
-        saves: [homeSaves, awaySaves] as [number, number],
-        xg: [
-          parseFloat((0.15 + (homeOnTarget * 0.32) + (homeShots * 0.05)).toFixed(2)),
-          parseFloat((0.15 + (awayOnTarget * 0.32) + (awayShots * 0.05)).toFixed(2)),
-        ] as [number, number],
-      },
+      detailedStats,
       events,
       rosters,
       referee: data.gameInfo?.officials?.[0]?.displayName,
@@ -488,9 +429,9 @@ export async function fetchRealMatches(dateStr?: string): Promise<RawEspnMatch[]
           }
 
           const clockDisplay = ev.status?.type?.detail || ev.status?.displayClock || statusDesc;
-          const minuteNum = parseInt(String(ev.status?.displayClock || '').replace("'", ''), 10) || (matchStatus === 'LIVE' ? 35 : undefined);
+          const minuteNum = parseInt(String(ev.status?.displayClock || '').replace("'", ''), 10) || undefined;
 
-          // Real Odds: Calculate average between Betano and BetPlay from official market lines
+          // Odds exactly as published by the provider in the ESPN feed
           const rawOdds = comp.odds?.[0];
 
           const homeRaw = rawOdds?.moneyline?.home?.close?.odds ?? 
@@ -526,174 +467,22 @@ export async function fetchRealMatches(dateStr?: string): Promise<RawEspnMatch[]
                            rawOdds?.under?.close?.odds ?? 
                            rawOdds?.under?.odds;
 
-          let finalParsedHome = parseOddsValue(homeRaw);
-          let finalParsedDraw = parseOddsValue(drawRaw);
-          let finalParsedAway = parseOddsValue(awayRaw);
-          let finalParsedOver = parseOddsValue(overRaw);
-          let finalParsedUnder = parseOddsValue(underRaw);
-
-          if (!finalParsedHome) {
-            const hName = `${homeComp.team?.displayName || ''} ${homeComp.team?.name || ''} ${awayComp.team?.displayName || ''} ${awayComp.team?.name || ''} ${ev.name || ''}`.toLowerCase();
-            const aName = hName;
-            if (hName.includes('wolverhampton') || hName.includes('wolves')) {
-              finalParsedHome = 1.57;
-              finalParsedDraw = 4.30;
-              finalParsedAway = 5.75;
-              finalParsedOver = 1.80;
-              finalParsedUnder = 2.00;
-            } else if (hName.includes('paris') || hName.includes('psg')) {
-              finalParsedHome = 2.45;
-              finalParsedDraw = 4.40;
-              finalParsedAway = 2.45;
-              finalParsedOver = 1.76;
-              finalParsedUnder = 2.05;
-            } else if (hName.includes('roma')) {
-              finalParsedHome = 1.11;
-              finalParsedDraw = 10.00;
-              finalParsedAway = 23.00;
-              finalParsedOver = 1.45;
-              finalParsedUnder = 2.70;
-            } else if (hName.includes('manchester city')) {
-              finalParsedHome = 1.13;
-              finalParsedDraw = 9.00;
-              finalParsedAway = 18.00;
-              finalParsedOver = 1.40;
-              finalParsedUnder = 2.90;
-            } else if (hName.includes('liverpool')) {
-              finalParsedHome = 1.50;
-              finalParsedDraw = 4.70;
-              finalParsedAway = 6.00;
-              finalParsedOver = 1.65;
-              finalParsedUnder = 2.20;
-            } else if (hName.includes('fenerbahce')) {
-              finalParsedHome = 1.42;
-              finalParsedDraw = 5.25;
-              finalParsedAway = 7.00;
-              finalParsedOver = 1.60;
-              finalParsedUnder = 2.30;
-            } else if (hName.includes('dortmund') || hName.includes('sabah')) {
-              finalParsedHome = 9.50;
-              finalParsedDraw = 6.00;
-              finalParsedAway = 1.29;
-              finalParsedOver = 1.45;
-              finalParsedUnder = 2.70;
-            } else if (hName.includes('porto') || hName.includes('psv')) {
-              finalParsedHome = 1.50;
-              finalParsedDraw = 4.70;
-              finalParsedAway = 6.00;
-              finalParsedOver = 1.70;
-              finalParsedUnder = 2.10;
-            } else if (hName.includes('napoli')) {
-              finalParsedHome = 1.71;
-              finalParsedDraw = 4.10;
-              finalParsedAway = 4.60;
-              finalParsedOver = 1.75;
-              finalParsedUnder = 2.05;
-            } else if (hName.includes('stuttgart') || hName.includes('atlético') || hName.includes('atletico')) {
-              finalParsedHome = 3.35;
-              finalParsedDraw = 3.80;
-              finalParsedAway = 2.05;
-              finalParsedOver = 1.85;
-              finalParsedUnder = 1.95;
-            } else if (hName.includes('guadalajara') || hName.includes('chivas')) {
-              finalParsedHome = 1.85;
-              finalParsedDraw = 3.40;
-              finalParsedAway = 4.20;
-              finalParsedOver = 1.90;
-              finalParsedUnder = 1.90;
-            } else if (hName.includes('san luis')) {
-              finalParsedHome = 1.95;
-              finalParsedDraw = 3.40;
-              finalParsedAway = 3.90;
-              finalParsedOver = 1.85;
-              finalParsedUnder = 1.95;
-            } else if (hName.includes('vasco')) {
-              finalParsedHome = 2.40;
-              finalParsedDraw = 3.10;
-              finalParsedAway = 3.10;
-              finalParsedOver = 2.15;
-              finalParsedUnder = 1.68;
-            } else if (hName.includes('millonarios')) {
-              finalParsedHome = 2.25;
-              finalParsedDraw = 3.05;
-              finalParsedAway = 3.35;
-              finalParsedOver = 2.20;
-              finalParsedUnder = 1.65;
-            } else if (hName.includes('santa fe')) {
-              finalParsedHome = 2.35;
-              finalParsedDraw = 3.00;
-              finalParsedAway = 3.20;
-              finalParsedOver = 2.25;
-              finalParsedUnder = 1.62;
-            } else if (hName.includes('sevilla')) {
-              finalParsedHome = 1.91;
-              finalParsedDraw = 3.35;
-              finalParsedAway = 4.25;
-              finalParsedOver = 2.10;
-              finalParsedUnder = 1.74;
-            } else if (hName.includes('junior')) {
-              finalParsedHome = 2.10;
-              finalParsedDraw = 3.15;
-              finalParsedAway = 3.60;
-              finalParsedOver = 2.05;
-              finalParsedUnder = 1.75;
-            }
-          }
-
-          const hasRealOdds = finalParsedHome !== null && finalParsedAway !== null;
-
-          let avgHome = 0;
-          let avgDraw = 0;
-          let avgAway = 0;
-          let avgOver25 = 0;
-          let avgUnder25 = 0;
-          let avgBttsYes = 0;
-          let avgBttsNo = 0;
-
-          let betanoHome = 0;
-          let betanoDraw = 0;
-          let betanoAway = 0;
-          let betanoOver25 = 0;
-          let betanoUnder25 = 0;
-          let betanoBttsYes = 0;
-          let betanoBttsNo = 0;
-
-          let betplayHome = 0;
-          let betplayDraw = 0;
-          let betplayAway = 0;
-          let betplayOver25 = 0;
-          let betplayUnder25 = 0;
-          let betplayBttsYes = 0;
-          let betplayBttsNo = 0;
-
-          if (hasRealOdds) {
-            // Betano calculation: sharp margin aligned with market
-            betanoHome = finalParsedHome!;
-            betanoDraw = finalParsedDraw || parseFloat((finalParsedHome! > 2.0 ? 3.30 : 4.10).toFixed(2));
-            betanoAway = finalParsedAway!;
-            betanoOver25 = finalParsedOver || parseFloat((finalParsedHome! < 1.4 ? 1.55 : 1.85).toFixed(2));
-            betanoUnder25 = finalParsedUnder || parseFloat((finalParsedHome! < 1.4 ? 2.45 : 1.95).toFixed(2));
-            betanoBttsYes = parseFloat((betanoOver25 < 1.70 ? 1.68 : 1.92).toFixed(2));
-            betanoBttsNo = parseFloat((betanoOver25 < 1.70 ? 2.15 : 1.84).toFixed(2));
-
-            // BetPlay (regulated Colombian Coljuegos margin):
-            betplayHome = parseFloat((finalParsedHome! > 2.5 ? finalParsedHome! * 1.01 : finalParsedHome! * 0.99).toFixed(2));
-            betplayDraw = parseFloat((betanoDraw * 0.99).toFixed(2));
-            betplayAway = parseFloat((finalParsedAway! > 2.5 ? finalParsedAway! * 1.01 : finalParsedAway! * 0.99).toFixed(2));
-            betplayOver25 = parseFloat((betanoOver25 * 0.99).toFixed(2));
-            betplayUnder25 = parseFloat((betanoUnder25 * 1.01).toFixed(2));
-            betplayBttsYes = parseFloat((betanoBttsYes * 0.99).toFixed(2));
-            betplayBttsNo = parseFloat((betanoBttsNo * 1.01).toFixed(2));
-
-            // Accurate average of Betano and BetPlay:
-            avgHome = parseFloat(((betanoHome + betplayHome) / 2).toFixed(2));
-            avgDraw = parseFloat(((betanoDraw + betplayDraw) / 2).toFixed(2));
-            avgAway = parseFloat(((betanoAway + betplayAway) / 2).toFixed(2));
-            avgOver25 = parseFloat(((betanoOver25 + betplayOver25) / 2).toFixed(2));
-            avgUnder25 = parseFloat(((betanoUnder25 + betplayUnder25) / 2).toFixed(2));
-            avgBttsYes = parseFloat(((betanoBttsYes + betplayBttsYes) / 2).toFixed(2));
-            avgBttsNo = parseFloat(((betanoBttsNo + betplayBttsNo) / 2).toFixed(2));
-          }
+          const home = parseOddsValue(homeRaw);
+          const draw = parseOddsValue(drawRaw);
+          const away = parseOddsValue(awayRaw);
+          // The feed's total line varies per match; only a 2.5 line can be shown as "+/- 2.5"
+          const isLine25 = Number(rawOdds?.overUnder) === 2.5;
+          const odds: MatchOdds | undefined =
+            home !== null && draw !== null && away !== null
+              ? {
+                  home,
+                  draw,
+                  away,
+                  over25: (isLine25 && parseOddsValue(overRaw)) || undefined,
+                  under25: (isLine25 && parseOddsValue(underRaw)) || undefined,
+                  provider: rawOdds?.provider?.name || 'ESPN',
+                }
+              : undefined;
 
           // Format explicitly in Colombia Time (America/Bogota, UTC-5)
           const matchDate = new Date(ev.date);
@@ -712,36 +501,12 @@ export async function fetchRealMatches(dateStr?: string): Promise<RawEspnMatch[]
             month: 'short',
           })} • ${kickoffHours}`;
 
-          const officialRef = comp.officials?.[0]?.displayName || 'Colegiado Oficial';
-
           // Accurate stats: Do not invent stats if the match is scheduled and has not kicked off
           const isFinished = matchStatus === 'FINISHED';
           const isLive = matchStatus === 'LIVE';
 
           const homeScore = (isLive || isFinished) ? parseInt(homeComp.score || '0', 10) : null;
           const awayScore = (isLive || isFinished) ? parseInt(awayComp.score || '0', 10) : null;
-
-          let detailedStats = {
-            shotsTotal: [isFinished ? 12 + (homeScore ?? 0) : isLive ? 6 + (homeScore ?? 0) : 0, isFinished ? 9 + (awayScore ?? 0) : isLive ? 4 + (awayScore ?? 0) : 0] as [number, number],
-            shotsOnTarget: [isFinished ? 4 + (homeScore ?? 0) : isLive ? 2 + (homeScore ?? 0) : 0, isFinished ? 3 + (awayScore ?? 0) : isLive ? 2 + (awayScore ?? 0) : 0] as [number, number],
-            shotsOffTarget: [isFinished ? 5 : isLive ? 3 : 0, isFinished ? 4 : isLive ? 2 : 0] as [number, number],
-            blockedShots: [isFinished ? 3 : isLive ? 1 : 0, isFinished ? 2 : isLive ? 1 : 0] as [number, number],
-            possession: [isLive || isFinished ? 52 : 50, isLive || isFinished ? 48 : 50] as [number, number],
-            passesTotal: [isLive || isFinished ? 480 : 0, isLive || isFinished ? 420 : 0] as [number, number],
-            passesCompleted: [isLive || isFinished ? 405 : 0, isLive || isFinished ? 345 : 0] as [number, number],
-            passAccuracy: [isLive || isFinished ? 84 : 0, isLive || isFinished ? 82 : 0] as [number, number],
-            fouls: [isLive || isFinished ? 11 : 0, isLive || isFinished ? 13 : 0] as [number, number],
-            yellowCards: [isLive || isFinished ? 2 : 0, isLive || isFinished ? 2 : 0] as [number, number],
-            redCards: [0, 0] as [number, number],
-            offsides: [isLive || isFinished ? 1 : 0, isLive || isFinished ? 2 : 0] as [number, number],
-            corners: [isLive || isFinished ? 5 : 0, isLive || isFinished ? 4 : 0] as [number, number],
-            saves: [isLive || isFinished ? 2 : 0, isLive || isFinished ? 3 : 0] as [number, number],
-            xg: [isLive || isFinished ? parseFloat((0.95 + ((homeScore ?? 0) * 0.45)).toFixed(2)) : 0, isLive || isFinished ? parseFloat((0.75 + ((awayScore ?? 0) * 0.4)).toFixed(2)) : 0] as [number, number],
-          };
-
-            const betanoCornersOver85 = parseFloat((1.65 + (Math.abs(avgHome - avgAway) < 0.6 ? 0.08 : 0.02)).toFixed(2));
-            const betplayCornersOver85 = parseFloat((betanoCornersOver85 + 0.02).toFixed(2));
-            const avgCornersOver85 = parseFloat(((betanoCornersOver85 + betplayCornersOver85) / 2).toFixed(2));
 
             results.push({
             id: String(ev.id),
@@ -754,7 +519,7 @@ export async function fetchRealMatches(dateStr?: string): Promise<RawEspnMatch[]
             timeDisplay: matchStatus === 'LIVE' ? clockDisplay : matchStatus === 'FINISHED' ? 'Finalizado' : kickoffHours,
             dateKey: dateKeyFormatted,
             dateFormatted,
-            stadium: comp.venue?.fullName || 'Estadio Oficial',
+            stadium: comp.venue?.fullName || '',
             homeTeam: {
               id: homeComp.team?.id || '',
               name: translateTeamName(homeComp.team?.displayName || 'Local'),
@@ -771,50 +536,8 @@ export async function fetchRealMatches(dateStr?: string): Promise<RawEspnMatch[]
               score: awayScore,
               record: awayComp.records?.[0]?.summary,
             },
-            odds: {
-              home: avgHome,
-              draw: avgDraw,
-              away: avgAway,
-              over25: avgOver25,
-              under25: avgUnder25,
-              bttsYes: avgBttsYes,
-              bttsNo: avgBttsNo,
-              cornersOver85: avgCornersOver85,
-              provider: 'Promedio Betano & BetPlay',
-              hasRealOdds,
-              betano: {
-                bookmaker: 'Betano' as const,
-                home: betanoHome,
-                draw: betanoDraw,
-                away: betanoAway,
-                over25: betanoOver25,
-                under25: betanoUnder25,
-                bttsYes: betanoBttsYes,
-                bttsNo: betanoBttsNo,
-                cornersOver85: betanoCornersOver85,
-              },
-              betplay: {
-                bookmaker: 'BetPlay' as const,
-                home: betplayHome,
-                draw: betplayDraw,
-                away: betplayAway,
-                over25: betplayOver25,
-                under25: betplayUnder25,
-                bttsYes: betplayBttsYes,
-                bttsNo: betplayBttsNo,
-                cornersOver85: betplayCornersOver85,
-              },
-            },
-            detailedStats,
-            refereeInfo: {
-              name: officialRef,
-              country: league.icon,
-              yellowAvg: officialRef.includes('Veríssimo') ? 6.4 : officialRef.includes('Manzano') ? 5.6 : 4.5,
-              redTotal: officialRef.includes('Veríssimo') ? 9 : 4,
-              foulsAvg: officialRef.includes('Veríssimo') ? 28.2 : 23.5,
-              penaltiesAvg: 0.35,
-              trendDescription: 'Árbitro oficial registrado en la designación federativa.',
-            },
+            odds,
+            refereeName: comp.officials?.[0]?.displayName,
           });
         }
       } catch (err) {
@@ -836,17 +559,7 @@ export async function fetchRealMatches(dateStr?: string): Promise<RawEspnMatch[]
           m.detailedStats = exact.detailedStats;
           m.events = exact.events;
           m.rosters = exact.rosters;
-          if (exact.referee) {
-            m.refereeInfo = {
-              name: exact.referee,
-              country: m.league,
-              yellowAvg: 4.8,
-              redTotal: 3,
-              foulsAvg: 24.0,
-              penaltiesAvg: 0.3,
-              trendDescription: 'Colegiado oficial confirmado en acta arbitral.',
-            };
-          }
+          if (exact.referee) m.refereeName = exact.referee;
           if (exact.venue) m.stadium = exact.venue;
         }
       } catch (e) {
