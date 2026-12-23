@@ -1,5 +1,5 @@
 import React from 'react';
-import { Trophy, Globe, Search, Users, Flame } from 'lucide-react';
+import { Trophy, Globe, Search, Users } from 'lucide-react';
 
 interface MobileNavProps {
   activeModule: string;
@@ -16,7 +16,7 @@ export const MobileNav: React.FC<MobileNavProps> = ({
 }) => {
   return (
     <div className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#121826]/95 backdrop-blur-xl border-t border-slate-800 px-2 py-2 text-slate-300">
-      <div className="grid grid-cols-5 gap-1 items-center max-w-md mx-auto text-xs">
+      <div className="grid grid-cols-4 gap-1 items-center max-w-md mx-auto text-xs">
         {/* Partidos */}
         <button
           onClick={() => setActiveModule('partidos')}
@@ -68,19 +68,6 @@ export const MobileNav: React.FC<MobileNavProps> = ({
         >
           <Users className="w-4 h-4 mb-1 text-slate-300" />
           <span className="text-[11px] font-bold">Árbitros</span>
-        </button>
-
-        {/* Radar Props */}
-        <button
-          onClick={() => setActiveModule('props')}
-          className={`flex flex-col items-center justify-center py-1.5 rounded-xl transition-all cursor-pointer ${
-            activeModule === 'props'
-              ? 'text-white font-extrabold bg-[#1b2538] border border-slate-700'
-              : 'text-slate-400 hover:text-white'
-          }`}
-        >
-          <Flame className="w-4 h-4 mb-1 text-slate-300" />
-          <span className="text-[11px] font-bold">Radar</span>
         </button>
       </div>
     </div>
