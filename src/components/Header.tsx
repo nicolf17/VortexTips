@@ -59,6 +59,7 @@ export const Header: React.FC<HeaderProps> = ({
           {[
             { id: 'partidos', label: 'Fútbol' },
             { id: 'nba', label: 'NBA' },
+            { id: 'mejores', label: 'Mejores del día' },
             { id: 'picks', label: 'Mis picks' },
           ].map((item) => (
             <button

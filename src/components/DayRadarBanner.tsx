@@ -8,7 +8,8 @@ import { pairColors } from '../utils/teamColors';
 import { PicksStore } from '../utils/usePicks';
 import { CandidateFacts } from './AiPicks';
 import { CountryFlag } from './CountryFlag';
-import { Estimate, Order, ORDERS, OrderSwitch } from './FeaturedParts';
+import { chartOf, Estimate, Order, ORDERS, OrderSwitch } from './FeaturedParts';
+import { OtherPicks } from './OtherPicks';
 import { SavePick } from './SavePick';
 import { ColorBand, MiniBars, TeamCrest } from './Visuals';
 
@@ -38,7 +39,6 @@ export const DayRadarBanner: React.FC<DayRadarBannerProps> = ({ selectedDate, on
   const [trends, setTrends] = useState<DayPicks | null>(null);
   const [order, setOrder] = useState<Order>('value');
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
-  const [showsOthers, setShowsOthers] = useState<boolean>(false); // on phones the match list stays close
   const hasUpcoming = matches.some((m) => m.dateKey === day.dateKey && m.status === 'SCHEDULED');
 
   useEffect(() => {
@@ -84,8 +84,7 @@ export const DayRadarBanner: React.FC<DayRadarBannerProps> = ({ selectedDate, on
   const [{ match, best }, ...others] = picks;
   const colors = pairColors(match.homeTeam, match.awayTeam);
   const s = best.selection;
-  const [line, side] =
-    s.kind === 'btts' ? [0.5, s.side === 'yes' ? 'over' as const : 'under' as const] : [s.line, s.kind === 'total' ? s.side : 'over' as const];
+  const chart = chartOf(s);
 
   return (
     <section aria-label="Tendencia destacada" className="rounded-2xl bg-[#141f33] overflow-hidden">
@@ -110,7 +109,7 @@ export const DayRadarBanner: React.FC<DayRadarBannerProps> = ({ selectedDate, on
               <Estimate pick={best} />
             </div>
             <div className="flex gap-5 min-w-0">
-              {best.parts.filter((p) => p.values?.length).map((p) => <MiniBars key={`${best.label}${p.label}`} label={p.label} values={p.values!} line={line} side={side} isYesNo={s.kind === 'btts' || (line === 0.5 && side === 'under')} />)}
+              {best.parts.filter((p) => p.values?.length).map((p) => <MiniBars key={`${best.label}${p.label}`} label={p.label} values={p.values!} {...chart} className="h-24 lg:h-64" />)}
             </div>
           </div>
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
@@ -121,24 +120,18 @@ export const DayRadarBanner: React.FC<DayRadarBannerProps> = ({ selectedDate, on
           </div>
         </div>
         {others.length > 0 && (
-          <div className="border-t lg:border-t-0 lg:border-l border-slate-750">
-          <button type="button" aria-expanded={showsOthers} onClick={() => setShowsOthers(!showsOthers)} className="lg:hidden w-full py-3 text-sm font-semibold text-slate-200 cursor-pointer">
-            {showsOthers ? 'Ocultar otras opciones' : `Ver otras opciones (${Math.min(others.length, OTHERS_SHOWN)})`}
-          </button>
-          <ul className={`${showsOthers ? '' : 'hidden'} lg:block divide-y divide-slate-750`}>
-            {others.slice(0, OTHERS_SHOWN).map(({ match: m, best: b }) => (
-              <li key={m.id}>
-                <button type="button" onClick={() => onOpenMatch(m)} className="w-full text-left px-4 sm:px-5 py-3 cursor-pointer hover:bg-[#18253c] transition-colors">
+          <OtherPicks
+            store={store}
+            items={others.slice(0, OTHERS_SHOWN).map(({ match: m, best: b }) => ({
+              id: `${m.id}${b.label}`, label: b.label, match: m, selection: b.selection, pick: b, onOpen: () => onOpenMatch(m),
+              heading: (
+                <>
                   <MatchLine match={m} />
                   <span className="block mt-0.5 text-xs text-slate-300 truncate">{m.homeTeam.name} vs {m.awayTeam.name}</span>
-                  <span className="block mt-1 text-sm font-bold text-white">{b.label}</span>
-                  <CandidateFacts candidate={b} />
-                  <Estimate pick={b} />
-                </button>
-              </li>
-            ))}
-          </ul>
-          </div>
+                </>
+              ),
+            }))}
+          />
         )}
       </div>
       <p className="px-4 sm:px-6 py-3 border-t border-slate-750 text-[11px] text-slate-400">

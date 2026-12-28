@@ -74,7 +74,9 @@ export const PlayerPhoto: React.FC<{ playerId: string; name: string; className?:
 };
 
 /** Latest results of a team in a market, oldest on the left. Blue when it came in. */
-export const MiniBars: React.FC<{ label: string; values: number[]; line: number; side: 'over' | 'under'; isYesNo?: boolean }> = ({ label, values, line, side, isYesNo }) => {
+export const MiniBars: React.FC<{ label: string; values: number[]; line: number; side: 'over' | 'under'; isYesNo?: boolean; className?: string }> = ({
+  label, values, line, side, isYesNo, className = 'h-20',
+}) => {
   const max = Math.max(line, ...values, 1) * 1.05;
   const isHit = (v: number) => (side === 'over' ? v > line : v < line);
   const hits = values.filter(isHit).length;
@@ -82,11 +84,11 @@ export const MiniBars: React.FC<{ label: string; values: number[]; line: number;
   const height = (v: number) => (isYesNo ? (isHit(v) ? 100 : 20) : Math.max(4, (v / max) * 100));
   return (
     <div className="min-w-0 flex-1">
-      <div role="img" aria-label={`${label}: se cumplió en ${hits} de ${values.length}`} className="relative flex items-end gap-1 h-20 border-b border-slate-600">
+      <div role="img" aria-label={`${label}: se cumplió en ${hits} de ${values.length}`} className={`relative flex items-end gap-1 ${className} border-b border-slate-600`}>
         {[...values].reverse().map((v, i) => (
           <span
             key={i}
-            className="bar-grow flex-1 max-w-6 rounded-t"
+            className="bar-grow flex-1 max-w-10 rounded-t"
             style={{ height: `${height(v)}%`, background: isHit(v) ? '#3987e5' : '#62748e' }}
           />
         ))}

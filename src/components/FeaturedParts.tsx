@@ -1,10 +1,19 @@
 import React from 'react';
+import { SavedPick } from '../types/football';
 
 export type Order = 'value' | 'likely';
 export const ORDERS: { id: Order; label: string; title: string }[] = [
   { id: 'value', label: 'Mejor valor (EV)', title: 'El mejor valor del día' },
   { id: 'likely', label: 'Más probable', title: 'Lo más probable del día' },
 ];
+
+/** What the mini chart needs to know about a market. */
+export function chartOf(s: SavedPick['selection']): { line: number; side: 'over' | 'under'; isYesNo: boolean } {
+  if (s.kind === 'btts') return { line: 0.5, side: s.side === 'yes' ? 'over' : 'under', isYesNo: true };
+  const line = 'line' in s ? s.line : 0;
+  const side = 'side' in s && s.side === 'under' ? 'under' : 'over';
+  return { line, side, isYesNo: line === 0.5 && side === 'under' };
+}
 
 /** Estimated chance and expected value of a featured pick. */
 export const Estimate: React.FC<{ pick: { estimate: number; ev: number } }> = ({ pick }) => (

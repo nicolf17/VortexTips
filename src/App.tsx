@@ -10,6 +10,7 @@ import { FlashscoreDetailModal } from './components/FlashscoreDetailModal';
 import { PicksModule } from './components/PicksModule';
 import { MobileNav } from './components/MobileNav';
 import { SearchModule } from './components/SearchModule';
+import { BestOfDayModule } from './components/BestOfDayModule';
 import { NbaModule } from './components/NbaModule';
 import { StandingsModal } from './components/StandingsModal';
 import { Footer } from './components/Footer';
@@ -652,6 +653,7 @@ export default function App() {
         {activeModule === 'picks' && <PicksModule store={picks} onOpenMatches={() => handleModuleChange('partidos')} />}
 
         {activeModule === 'nba' && <NbaModule store={picks} />}
+        {activeModule === 'mejores' && <BestOfDayModule store={picks} onOpenMatch={setSelectedMatchForModal} />}
       </main>
 
       {/* Global Desktop & Tablet Footer with Functional Search & Ligas */}

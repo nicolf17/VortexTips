@@ -5,7 +5,8 @@ import { fetchNbaDayPicks } from '../services/api';
 import { pairColors } from '../utils/teamColors';
 import { nbaPickMatch, PicksStore } from '../utils/usePicks';
 import { CandidateFacts } from './AiPicks';
-import { Estimate, Order, ORDERS, OrderSwitch } from './FeaturedParts';
+import { chartOf, Estimate, Order, ORDERS, OrderSwitch } from './FeaturedParts';
+import { OtherPicks } from './OtherPicks';
 import { SavePick } from './SavePick';
 import { ColorBand, MiniBars, PlayerPhoto, TeamCrest } from './Visuals';
 
@@ -19,7 +20,6 @@ export const NbaFeatured: React.FC<{ date: string; games: NbaGame[]; onOpen: (id
   const [data, setData] = useState<NbaDayPicks | null>(null);
   const [error, setError] = useState<string>('');
   const [order, setOrder] = useState<Order>('value');
-  const [showsOthers, setShowsOthers] = useState<boolean>(false); // on phones the games stay close
   const canReview = games.some((g) => g.status === 'SCHEDULED' && g.odds.total);
 
   useEffect(() => {
@@ -53,7 +53,7 @@ export const NbaFeatured: React.FC<{ date: string; games: NbaGame[]; onOpen: (id
   const [{ pick, game }, ...others] = picks;
   const colors = pairColors(game.home, game.away);
   const s = pick.selection;
-  const [line, side] = s.market === 'player' || s.market === 'total' ? [s.line, s.side] : [0, 'over' as const];
+  const chart = chartOf(s);
 
   return (
     <section aria-label="Tendencia destacada" className="rounded-2xl bg-[#141f33] overflow-hidden">
@@ -88,7 +88,7 @@ export const NbaFeatured: React.FC<{ date: string; games: NbaGame[]; onOpen: (id
               {pick.risk && <p className="text-xs text-amber-200 mt-1">En contra: {pick.risk}</p>}
             </div>
             <div className="flex gap-5 min-w-0">
-              {pick.parts.map((p) => <MiniBars key={`${pick.id}${p.label}`} label={p.label} values={p.values} line={line} side={side} isYesNo={line === 0.5 && side === 'under'} />)}
+              {pick.parts.map((p) => <MiniBars key={`${pick.id}${p.label}`} label={p.label} values={p.values} {...chart} className="h-24 lg:h-64" />)}
             </div>
           </div>
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -99,23 +99,13 @@ export const NbaFeatured: React.FC<{ date: string; games: NbaGame[]; onOpen: (id
           </div>
         </div>
         {others.length > 0 && (
-          <div className="border-t lg:border-t-0 lg:border-l border-slate-750">
-            <button type="button" aria-expanded={showsOthers} onClick={() => setShowsOthers(!showsOthers)} className="lg:hidden w-full py-3 text-sm font-semibold text-slate-200 cursor-pointer">
-              {showsOthers ? 'Ocultar otras opciones' : `Ver otras opciones (${Math.min(others.length, OTHERS_SHOWN)})`}
-            </button>
-            <ul className={`${showsOthers ? '' : 'hidden'} lg:block divide-y divide-slate-750`}>
-              {others.slice(0, OTHERS_SHOWN).map(({ pick: p, game: g }) => (
-                <li key={p.gameId}>
-                  <button type="button" onClick={() => onOpen(g.id)} className="w-full text-left px-4 sm:px-5 py-3 cursor-pointer hover:bg-[#18253c] transition-colors">
-                    <span className="block text-xs text-slate-400 truncate">{gameText(g)}</span>
-                    <span className="block mt-1 text-sm font-bold text-white">{p.label}</span>
-                    <CandidateFacts candidate={p} />
-                    <Estimate pick={p} />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </div>
+          <OtherPicks
+            store={store}
+            items={others.slice(0, OTHERS_SHOWN).map(({ pick: p, game: g }) => ({
+              id: `${p.gameId}${p.id}`, label: p.label, match: nbaPickMatch(g), selection: p.selection, pick: p, onOpen: () => onOpen(g.id),
+              heading: <p className="text-xs text-slate-400 truncate">{gameText(g)}</p>,
+            }))}
+          />
         )}
       </div>
       <p className="px-4 sm:px-6 py-3 border-t border-slate-750 text-[11px] text-slate-400">
