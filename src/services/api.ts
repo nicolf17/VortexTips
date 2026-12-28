@@ -1,5 +1,10 @@
-import { Match } from '../types/football';
+import type { NbaAnalysis, NbaDayPicks, NbaGame, NbaGameData, NbaRecord } from '../types/nba';
+import {
+  BasicMarkets, LeagueReferees, Match, MatchMarkets, MatchPicksResponse, MatchRecord, MatchTrends, RefereeInfo, StandingsGroup,
+  TrendCandidate,
+} from '../types/football';
 import { getLocalizedTeamName } from '../utils/localization';
+import { impliedProbabilities } from '../utils/format';
 
 export interface AnalysisResponse {
   analysis: string;
@@ -20,6 +25,85 @@ export interface RealMatchesApiResponse {
   matches: Match[];
 }
 
+/** Only the name is published; averages stay null until a real source is connected. */
+export function refereeFromName(name: string | null | undefined): RefereeInfo | undefined {
+  if (!name) return undefined;
+  return {
+    name,
+    country: null,
+    matchesCount: null,
+    yellowAvg: null,
+    redTotal: null,
+    foulsAvg: null,
+    penaltiesAvg: null,
+    trendDescription: null,
+  };
+}
+
+function toMatch(raw: any): Match {
+  const odds = raw.odds || {};
+  const isLine25 = odds.totalLine === 2.5;
+  return {
+    id: raw.id,
+    league: raw.league,
+    leagueCode: raw.leagueCode,
+    leagueSlug: raw.leagueSlug,
+    round: raw.round || '',
+    status: raw.status || 'SCHEDULED',
+    minute: raw.minute,
+    homeScore: raw.homeTeam?.score,
+    awayScore: raw.awayTeam?.score,
+    kickoffTime: raw.timeDisplay || '',
+    dateKey: raw.dateKey || '',
+    dateFormatted: raw.dateFormatted || '',
+    stadium: raw.stadium || null,
+    refereeInfo: refereeFromName(raw.refereeName),
+    homeTeam: {
+      id: raw.homeTeam?.id,
+      name: getLocalizedTeamName(raw.homeTeam?.name || 'Local'),
+      shortName: raw.homeTeam?.shortName || 'LOC',
+      logo: raw.homeTeam?.logo || '',
+      color: raw.homeTeam?.color,
+      altColor: raw.homeTeam?.altColor,
+      stats: { form: raw.homeTeam?.form || [] },
+    },
+    awayTeam: {
+      id: raw.awayTeam?.id,
+      name: getLocalizedTeamName(raw.awayTeam?.name || 'Visitante'),
+      shortName: raw.awayTeam?.shortName || 'VIS',
+      logo: raw.awayTeam?.logo || '',
+      color: raw.awayTeam?.color,
+      altColor: raw.awayTeam?.altColor,
+      stats: { form: raw.awayTeam?.form || [] },
+    },
+    odds: {
+      home: odds.home ?? null,
+      draw: odds.draw ?? null,
+      away: odds.away ?? null,
+      totalLine: odds.totalLine ?? null,
+      totalOver: odds.totalOver ?? null,
+      totalUnder: odds.totalUnder ?? null,
+      over25: isLine25 ? odds.totalOver ?? null : null,
+      under25: isLine25 ? odds.totalUnder ?? null : null,
+      bttsYes: null,
+      bttsNo: null,
+      cornersOver85: null,
+      provider: odds.provider ?? null,
+      hasRealOdds: Boolean(odds.hasRealOdds),
+    },
+    detailedStats: raw.detailedStats,
+    h2h: raw.h2h,
+    events: raw.events || [],
+    rosters: raw.rosters,
+  };
+}
+
+/** Matches of several days; leagues that could not be loaded are named, never hidden. */
+export async function fetchMatchesOfDays(days: string[]): Promise<{ matches: Match[]; failedLeagues: string[] }> {
+  const data = await getJson<{ matches: any[]; failedLeagues: string[] }>(`/api/football/matches-of-days?days=${days.join()}`);
+  return { matches: data.matches.map(toMatch), failedLeagues: data.failedLeagues };
+}
+
 export async function fetchLiveFootballMatches(dateStr?: string): Promise<Match[]> {
   try {
     const url = dateStr ? `/api/football/real-matches?date=${dateStr}` : '/api/football/real-matches';
@@ -28,162 +112,104 @@ export async function fetchLiveFootballMatches(dateStr?: string): Promise<Match[
     const data = await response.json();
     if (data.matches && Array.isArray(data.matches)) {
       // Convert raw match data to Match type
-      return data.matches.map((raw: any) => ({
-        id: raw.id,
-        league: raw.league,
-        leagueCode: raw.leagueCode,
-        round: raw.round || 'Jornada',
-        status: raw.status || 'SCHEDULED',
-        minute: raw.minute,
-        homeScore: raw.homeTeam?.score,
-        awayScore: raw.awayTeam?.score,
-        kickoffTime: raw.timeDisplay || '19:00',
-        dateKey: raw.dateKey || '2026-10-19',
-        dateFormatted: raw.dateFormatted || 'Hoy',
-        stadium: raw.stadium || 'Estadio',
-        refereeInfo: raw.refereeInfo || {
-          name: 'Colegiado Oficial',
-          country: 'FIFA',
-          matchesCount: 22,
-          yellowAvg: 4.5,
-          redTotal: 3,
-          foulsAvg: 23.2,
-          penaltiesAvg: 0.32,
-          trendDescription: 'Árbitro oficial asignado por federación.',
-        },
-        dataIntegrity: {
-          status: 'VERIFIED' as const,
-          source: 'ESPN Live Scoreboards & Opta Official Feeds',
-          lastSync: 'En tiempo real',
-        },
-        homeTeam: {
-          name: getLocalizedTeamName(raw.homeTeam?.name || 'Local'),
-          shortName: raw.homeTeam?.shortName || 'LOC',
-          logo: raw.homeTeam?.logo || '',
-          rank: 1,
-          stats: {
-            xG: raw.detailedStats?.xg?.[0] || 1.6,
-            xGA: raw.detailedStats?.xg?.[1] || 1.1,
-            possession: raw.detailedStats?.possession?.[0] || 52,
-            shotsOnTarget: raw.detailedStats?.shotsOnTarget?.[0] || 5,
-            cornersAvg: raw.detailedStats?.corners?.[0] || 6,
-            cleanSheets: 8,
-            goalsScoredAvg: 1.8,
-            goalsConcededAvg: 1.0,
-            form: ['W', 'W', 'D', 'W', 'L'],
-            tacticalStyle: 'Presión alta y juego vertical coordinado',
-          },
-        },
-        awayTeam: {
-          name: getLocalizedTeamName(raw.awayTeam?.name || 'Visitante'),
-          shortName: raw.awayTeam?.shortName || 'VIS',
-          logo: raw.awayTeam?.logo || '',
-          rank: 2,
-          stats: {
-            xG: raw.detailedStats?.xg?.[1] || 1.2,
-            xGA: raw.detailedStats?.xg?.[0] || 1.4,
-            possession: raw.detailedStats?.possession?.[1] || 48,
-            shotsOnTarget: raw.detailedStats?.shotsOnTarget?.[1] || 4,
-            cornersAvg: raw.detailedStats?.corners?.[1] || 4,
-            cleanSheets: 6,
-            goalsScoredAvg: 1.4,
-            goalsConcededAvg: 1.2,
-            form: ['L', 'W', 'D', 'L', 'W'],
-            tacticalStyle: 'Transiciones rápidas y repliegue defensivo',
-          },
-        },
-        odds: {
-          home: raw.odds?.home || 1.95,
-          draw: raw.odds?.draw || 3.35,
-          away: raw.odds?.away || 3.80,
-          over25: raw.odds?.over25 || 1.75,
-          under25: raw.odds?.under25 || 2.05,
-          bttsYes: raw.odds?.bttsYes || 1.70,
-          bttsNo: raw.odds?.bttsNo || 2.10,
-          cornersOver85: raw.odds?.cornersOver85 || raw.odds?.betano?.cornersOver85 || 1.75,
-          provider: raw.odds?.provider || 'Promedio Betano & BetPlay',
-          hasRealOdds: raw.odds?.hasRealOdds ?? true,
-          betano: raw.odds?.betano,
-          betplay: raw.odds?.betplay,
-          homeMove: 'stable',
-          awayMove: 'stable',
-          bookmakers: [
-            {
-              name: 'Betano',
-              home: raw.odds?.betano?.home || raw.odds?.home || 1.95,
-              draw: raw.odds?.betano?.draw || raw.odds?.draw || 3.35,
-              away: raw.odds?.betano?.away || raw.odds?.away || 3.80,
-              over25: raw.odds?.betano?.over25 || raw.odds?.over25 || 1.75,
-            },
-            {
-              name: 'BetPlay',
-              home: raw.odds?.betplay?.home || Number(((raw.odds?.home || 1.95) * 0.98).toFixed(2)),
-              draw: raw.odds?.betplay?.draw || Number(((raw.odds?.draw || 3.35) * 0.99).toFixed(2)),
-              away: raw.odds?.betplay?.away || Number(((raw.odds?.away || 3.80) * 1.01).toFixed(2)),
-              over25: raw.odds?.betplay?.over25 || Number(((raw.odds?.over25 || 1.75) * 0.99).toFixed(2)),
-            },
-          ],
-        },
-        probabilities: {
-          homeWin: Math.round((1 / (raw.odds?.home || 1.95)) * 90),
-          draw: Math.round((1 / (raw.odds?.draw || 3.35)) * 90),
-          awayWin: Math.round((1 / (raw.odds?.away || 3.80)) * 90),
-          over15: 82,
-          over25: Math.round((1 / (raw.odds?.over25 || 1.75)) * 90),
-          under25: 42,
-          btts: 60,
-          confidenceScore: 4,
-          predictedScore: {
-            home: raw.homeTeam?.score || 1,
-            away: raw.awayTeam?.score || 0,
-          },
-          scoreMatrix: [
-            { score: '1-0', prob: 14.5 },
-            { score: '2-1', prob: 13.2 },
-            { score: '1-1', prob: 12.0 },
-            { score: '2-0', prob: 10.5 },
-          ],
-        },
-        valueBet: {
-          isDetected: true,
-          market: (raw.odds?.home || 1.95) <= 2.2 ? `Victoria ${getLocalizedTeamName(raw.homeTeam?.name || 'Local')}` : 'Más de 1.5 Goles',
-          selection: getLocalizedTeamName(raw.homeTeam?.name || 'Local'),
-          bookmakerOdd: raw.odds?.home || 1.95,
-          fairOdd: parseFloat(((raw.odds?.home || 1.95) * 0.9).toFixed(2)),
-          expectedValue: 8.5,
-          edgeDescription: 'Diferencial de cuota optimizado en cuota de apertura vs cierre.',
-          recommendedStakePct: 2.5,
-        },
-        detailedStats: raw.detailedStats || {
-          shotsTotal: [12, 9],
-          shotsOnTarget: [5, 3],
-          shotsOffTarget: [5, 4],
-          blockedShots: [2, 2],
-          possession: [54, 46],
-          passesTotal: [480, 410],
-          passesCompleted: [410, 335],
-          passAccuracy: [85, 81],
-          fouls: [11, 13],
-          yellowCards: [2, 2],
-          redCards: [0, 0],
-          offsides: [2, 1],
-          corners: [5, 4],
-          saves: [3, 4],
-          xg: [1.65, 1.15],
-        },
-        tacticalPreview: `Partido oficial de ${raw.league}. En vivo con marcadores y datos oficiales de Opta y ESPN.`,
-        keyAbsences: { home: [], away: [] },
-        h2h: [],
-        leagueSlug: raw.leagueSlug,
-        events: raw.events || [],
-        rosters: raw.rosters,
-      }));
+      return data.matches.map(toMatch);
     }
-    return [];
+    throw new Error('Unexpected response');
   } catch (err) {
+    // Rethrown on purpose: "could not load" must not look like "no matches today"
     console.error('Error in fetchLiveFootballMatches:', err);
-    return [];
+    throw err;
   }
+}
+
+/** Both teams to score and corners for the matches of a day, by match id. */
+export async function fetchDayMarkets(dateKey: string): Promise<Record<string, BasicMarkets>> {
+  const res = await fetch(`/api/football/day-markets?date=${encodeURIComponent(dateKey)}`);
+  if (!res.ok) throw new Error('Day markets not available');
+  return (await res.json()).markets || {};
+}
+
+export async function fetchMatchMarkets(match: Match): Promise<MatchMarkets | null> {
+  const params = new URLSearchParams({
+    leagueSlug: match.leagueSlug || '',
+    eventId: match.id,
+    homeId: match.homeTeam.id || '',
+    awayId: match.awayTeam.id || '',
+  });
+  const res = await fetch(`/api/football/match-markets?${params}`);
+  if (!res.ok) throw new Error('Match markets not available');
+  return (await res.json()).markets;
+}
+
+async function getJson<T>(url: string): Promise<T> {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error((await res.json().catch(() => null))?.error || 'No se pudieron cargar los datos.');
+  return res.json();
+}
+
+const matchParams = (match: Match) => ({
+  leagueSlug: match.leagueSlug || '',
+  eventId: match.id,
+  homeId: match.homeTeam.id || '',
+  awayId: match.awayTeam.id || '',
+});
+
+export const fetchMatchTrends = (match: Match): Promise<MatchTrends> =>
+  getJson(`/api/football/match-trends?${new URLSearchParams({ ...matchParams(match), odds: match.status === 'SCHEDULED' ? '1' : '0' })}`);
+
+/** Strongest trends of a day, by match id. */
+export const fetchDayTrends = async (dateKey: string): Promise<Record<string, TrendCandidate[]>> =>
+  (await getJson<{ trends: Record<string, TrendCandidate[]> }>(`/api/football/day-trends?date=${encodeURIComponent(dateKey)}`)).trends;
+
+export const fetchMatchRecord = async (leagueSlug: string, eventId: string): Promise<MatchRecord | null> =>
+  (await getJson<{ record: MatchRecord | null }>(`/api/football/match-record?${new URLSearchParams({ leagueSlug, eventId })}`)).record;
+
+export const fetchNbaGames = async (dateKey: string): Promise<NbaGame[]> =>
+  (await getJson<{ games: NbaGame[] }>(`/api/nba/games?date=${encodeURIComponent(dateKey)}`)).games;
+
+/** Best market of each upcoming game of a day. */
+export const fetchNbaDayPicks = (dateKey: string): Promise<NbaDayPicks> =>
+  getJson(`/api/nba/day-picks?date=${encodeURIComponent(dateKey)}`);
+
+export const fetchNbaGameData = (date: string, eventId: string): Promise<NbaGameData> =>
+  getJson(`/api/nba/game-data?${new URLSearchParams({ date, eventId })}`);
+
+export const fetchNbaRecord = async (eventId: string): Promise<NbaRecord | null> =>
+  (await getJson<{ record: NbaRecord | null }>(`/api/nba/record?${new URLSearchParams({ eventId })}`)).record;
+
+export async function requestNbaAnalysis(date: string, eventId: string): Promise<NbaAnalysis> {
+  const res = await fetch('/api/gemini/nba-analysis', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ date, eventId }),
+  });
+  if (!res.ok) throw new Error((await res.json().catch(() => null))?.error || 'No se pudo cargar el análisis.');
+  return res.json();
+}
+
+export const fetchReferees = (leagueSlug: string): Promise<LeagueReferees> =>
+  getJson(`/api/football/referees?leagueSlug=${encodeURIComponent(leagueSlug)}`);
+
+export async function requestMatchPicks(match: Match): Promise<MatchPicksResponse> {
+  const { totalLine, totalOver, totalUnder } = match.odds;
+  const res = await fetch('/api/gemini/match-picks', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      ...matchParams(match),
+      homeName: match.homeTeam.name,
+      awayName: match.awayTeam.name,
+      odds: { totalLine, totalOver, totalUnder },
+    }),
+  });
+  if (!res.ok) throw new Error((await res.json().catch(() => null))?.error || 'No se pudieron cargar los picks.');
+  return res.json();
+}
+
+export async function fetchStandings(leagueSlug: string): Promise<StandingsGroup[]> {
+  const res = await fetch(`/api/football/standings?leagueSlug=${encodeURIComponent(leagueSlug)}`);
+  if (!res.ok) throw new Error('Standings not available');
+  return (await res.json()).groups;
 }
 
 export async function fetchMatchSummary(leagueSlug: string, eventId: string) {
@@ -215,23 +241,11 @@ export async function requestMatchAnalysis(
         league: match.league,
         status: match.status,
         odds: match.odds,
-        probabilities: {
-          home: match.probabilities.homeWin,
-          draw: match.probabilities.draw,
-          away: match.probabilities.awayWin,
-        },
-        stats: {
-          homeXg: match.homeTeam.stats.xG,
-          awayXg: match.awayTeam.stats.xG,
-          homeForm: match.homeTeam.stats.form.join('-'),
-          awayForm: match.awayTeam.stats.form.join('-'),
-        },
-        recommendedBet: {
-          market: match.valueBet.market,
-          odds: match.valueBet.bookmakerOdd,
-          expectedValue: `+${match.valueBet.expectedValue}%`,
-        },
-        tacticalKey: match.tacticalPreview,
+        impliedProbabilities: impliedProbabilities(match.odds),
+        homeForm: match.homeTeam.stats.form,
+        awayForm: match.awayTeam.stats.form,
+        h2h: match.h2h,
+        referee: match.refereeInfo?.name,
       },
       queryType,
     }),
@@ -254,27 +268,10 @@ export async function requestSmartParlay(
     homeTeam: m.homeTeam.name,
     awayTeam: m.awayTeam.name,
     league: m.league,
-    odds: {
-      home: m.odds.home,
-      draw: m.odds.draw,
-      away: m.odds.away,
-      over25: m.odds.over25,
-      btts: m.odds.bttsYes,
-    },
-    probabilities: {
-      home: m.probabilities.homeWin,
-      draw: m.probabilities.draw,
-      away: m.probabilities.awayWin,
-    },
-    stats: {
-      homeXg: m.homeTeam.stats.xG,
-      awayXg: m.awayTeam.stats.xG,
-    },
-    recommendedBet: {
-      market: m.valueBet.market,
-      odds: m.valueBet.bookmakerOdd,
-      expectedValue: `+${m.valueBet.expectedValue}%`,
-    },
+    odds: m.odds,
+    impliedProbabilities: impliedProbabilities(m.odds),
+    homeForm: m.homeTeam.stats.form,
+    awayForm: m.awayTeam.stats.form,
   }));
 
   const response = await fetch('/api/gemini/smart-parlay', {

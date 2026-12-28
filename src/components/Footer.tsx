@@ -1,13 +1,14 @@
 import React from 'react';
-import { Activity, Search, Calendar, Users } from 'lucide-react';
+import { Activity, Search, Calendar, Volleyball } from 'lucide-react';
 import { getTodayTabInfo } from '../utils/dateUtils';
 import { getLeagueMeta } from '../utils/leagueUtils';
+import { CountryFlag } from './CountryFlag';
 
 interface FooterProps {
   onResetToHome: () => void;
   onOpenSearch: () => void;
   onSelectLeague: (league: string) => void;
-  onOpenReferees: () => void;
+  onOpenNba: () => void;
   onOpenToday: () => void;
 }
 
@@ -15,7 +16,7 @@ export const Footer: React.FC<FooterProps> = ({
   onResetToHome,
   onOpenSearch,
   onSelectLeague,
-  onOpenReferees,
+  onOpenNba,
   onOpenToday,
 }) => {
   const todayInfo = getTodayTabInfo();
@@ -47,11 +48,11 @@ export const Footer: React.FC<FooterProps> = ({
               </span>
             </button>
             <p className="text-slate-400 text-xs leading-relaxed">
-              Plataforma independiente de inteligencia deportiva, estadísticas avanzadas y comparador de cuotas promedio de Betano y BetPlay.
+              Partidos, cuotas y estadísticas de fútbol y NBA en hora de Colombia.
             </p>
             <div className="pt-1">
               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-slate-800 text-slate-300 border border-slate-700 text-[11px] font-semibold">
-                🇨🇴 {todayInfo.label} • Hora Colombia
+                <CountryFlag country="Colombia" className="w-4 h-2.5" /> {todayInfo.label} • Hora Colombia
               </span>
             </div>
           </div>
@@ -86,16 +87,16 @@ export const Footer: React.FC<FooterProps> = ({
                   className="hover:text-white transition-colors flex items-center gap-1.5 cursor-pointer"
                 >
                   <Search className="w-3.5 h-3.5 text-slate-400" />
-                  Buscador de Jugadores & Árbitros
+                  Buscador de Partidos
                 </button>
               </li>
               <li>
                 <button
-                  onClick={onOpenReferees}
+                  onClick={onOpenNba}
                   className="hover:text-white transition-colors flex items-center gap-1.5 cursor-pointer"
                 >
-                  <Users className="w-3.5 h-3.5 text-slate-400" />
-                  Radar de Árbitros & Disciplina
+                  <Volleyball className="w-3.5 h-3.5 text-slate-400" />
+                  NBA
                 </button>
               </li>
             </ul>
@@ -115,7 +116,7 @@ export const Footer: React.FC<FooterProps> = ({
                       onClick={() => onSelectLeague(lg.code)}
                       className="hover:text-white transition-colors flex items-center gap-2 cursor-pointer"
                     >
-                      <span>{meta.icon}</span>
+                      <CountryFlag leagueCode={lg.code} icon={meta.icon} className="w-4 h-2.5" />
                       <span>{meta.name}</span>
                     </button>
                   </li>
@@ -130,14 +131,22 @@ export const Footer: React.FC<FooterProps> = ({
               Integridad de Datos
             </h4>
             <p className="text-slate-400 text-xs leading-relaxed">
-              Las cuotas mostradas representan el promedio ponderado oficial entre Betano y BetPlay para fines de análisis cuantitativo.
+              Datos y cuotas publicados por ESPN, normalmente de DraftKings. Pueden diferir de los de tu casa de apuestas. Si un dato no está publicado, verás "No disponible".
             </p>
             <div className="mt-3 p-3 bg-[#172032] rounded-xl border border-slate-750 text-[11px] text-slate-400">
-              <span className="text-emerald-400 font-bold block mb-1">✓ Fechas Reales en Tiempo Real</span>
-              Sincronizado con el calendario oficial y huso horario de Colombia (UTC-5).
+              <span className="text-emerald-400 font-bold block mb-1">Hora de Colombia</span>
+              Los horarios se muestran en UTC-5.
             </div>
           </div>
         </div>
+
+        <p className="mt-8 p-3 rounded-xl border border-amber-500/40 bg-[#172032] text-slate-300 text-xs leading-relaxed flex items-start gap-2.5">
+          <strong className="text-amber-300 text-sm shrink-0">+18</strong>
+          <span>
+            Solo para mayores de edad. Las estadísticas y los análisis no garantizan resultados. Apuesta con
+            responsabilidad y solo dinero que puedas permitirte perder.
+          </span>
+        </p>
 
         {/* Bottom copyright */}
         <div className="mt-8 pt-6 border-t border-slate-800 text-center text-slate-400 text-[11px]">

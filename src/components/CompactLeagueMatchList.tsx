@@ -4,12 +4,14 @@ import { Match } from '../types/football';
 import { getLeagueMeta } from '../utils/leagueUtils';
 import { formatColombia12h } from '../utils/dateUtils';
 import { CountryFlag } from './CountryFlag';
-import { translateTeamName, getLocalizedTeamName } from '../utils/localization';
+import { LiveScore } from './Visuals';
+import { getLocalizedTeamName } from '../utils/localization';
+import { formatOdd, mainCornerLine, NOT_AVAILABLE, oddsSource } from '../utils/format';
 
 interface CompactLeagueMatchListProps {
   matches: Match[];
   onOpenAnalysis: (match: Match) => void;
-  onSelectLeague?: (leagueCode: string) => void;
+  onOpenStandings: (league: { slug: string; name: string }) => void;
   favoriteMatchIds?: string[];
   onToggleFavorite?: (matchId: string) => void;
 }
@@ -26,7 +28,7 @@ interface LeagueGroup {
 export const CompactLeagueMatchList: React.FC<CompactLeagueMatchListProps> = ({
   matches,
   onOpenAnalysis,
-  onSelectLeague,
+  onOpenStandings,
   favoriteMatchIds,
   onToggleFavorite,
 }) => {
@@ -134,12 +136,12 @@ export const CompactLeagueMatchList: React.FC<CompactLeagueMatchListProps> = ({
         return (
           <div
             key={group.leagueCode}
-            className="rounded-xl overflow-hidden border border-slate-750 bg-[#121929] shadow-sm"
+            className="rounded-xl overflow-hidden bg-[#121929]"
           >
             {/* Flashscore-style League Header Bar with prominent Country Flag */}
             <div
               onClick={() => toggleLeagueCollapse(group.leagueCode)}
-              className="bg-[#152033] hover:bg-[#18253b] px-3.5 py-2.5 flex items-center justify-between border-b border-slate-700/80 cursor-pointer select-none transition-colors"
+              className="bg-[#152033] hover:bg-[#18253b] px-3.5 py-2.5 flex items-center justify-between cursor-pointer select-none transition-colors"
             >
               <div className="flex items-center gap-2.5 truncate">
                 {/* Pin Icon */}
@@ -161,16 +163,18 @@ export const CompactLeagueMatchList: React.FC<CompactLeagueMatchListProps> = ({
 
               {/* Right side: Clasificación link & Collapse Chevron */}
               <div className="flex items-center gap-3 shrink-0 text-xs">
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    if (onSelectLeague) onSelectLeague(group.leagueCode);
-                  }}
-                  className="text-slate-300 hover:text-white font-semibold underline underline-offset-2 text-[11px] transition-colors cursor-pointer"
-                >
-                  Clasificación
-                </button>
+                {group.matches[0].leagueSlug && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onOpenStandings({ slug: group.matches[0].leagueSlug!, name: group.leagueName });
+                    }}
+                    className="text-slate-300 hover:text-white font-semibold underline underline-offset-2 text-xs transition-colors cursor-pointer"
+                  >
+                    Clasificación
+                  </button>
+                )}
                 <div className="text-slate-400 hover:text-white transition-colors">
                   {isCollapsed ? (
                     <ChevronDown className="w-4 h-4" />
@@ -192,38 +196,8 @@ export const CompactLeagueMatchList: React.FC<CompactLeagueMatchListProps> = ({
                   // 12-hour Colombia kickoff time (e.g. "2:00 PM", "7:30 PM")
                   const time12h = formatColombia12h(match.kickoffTime);
 
-                  // Extract authentic odds with Betano & BetPlay average
-                  const betano = match.odds?.betano || {
-                    home: match.odds?.home ?? 1.95,
-                    draw: match.odds?.draw ?? 3.3,
-                    away: match.odds?.away ?? 4.1,
-                    over25: match.odds?.over25 ?? 1.85,
-                    bttsYes: match.odds?.bttsYes ?? 1.88,
-                    cornersOver85: match.odds?.cornersOver85 ?? 1.72,
-                  };
-
-                  const betplay = match.odds?.betplay || {
-                    home: match.odds?.home ? match.odds.home + 0.02 : 1.98,
-                    draw: match.odds?.draw ? match.odds.draw - 0.02 : 3.28,
-                    away: match.odds?.away ? match.odds.away + 0.04 : 4.15,
-                    over25: match.odds?.over25 ? match.odds.over25 - 0.02 : 1.83,
-                    bttsYes: match.odds?.bttsYes ? match.odds.bttsYes - 0.01 : 1.86,
-                    cornersOver85: match.odds?.cornersOver85 ? match.odds.cornersOver85 + 0.02 : 1.75,
-                  };
-
-                  // ML (1X2) Average Odds
-                  const homeAvg = ((betano.home + betplay.home) / 2).toFixed(2);
-                  const drawAvg = ((betano.draw + betplay.draw) / 2).toFixed(2);
-                  const awayAvg = ((betano.away + betplay.away) / 2).toFixed(2);
-
-                  // AA (Ambos Anotan / BTTS) Average Odd
-                  const aaAvg = ((betano.bttsYes + betplay.bttsYes) / 2).toFixed(2);
-
-                  // Corners Line: default calibrated around ~1.65 - 1.75
-                  const cornersAvg = (
-                    ((betano.cornersOver85 || 1.72) + (betplay.cornersOver85 || 1.75)) /
-                    2
-                  ).toFixed(2);
+                  const goalLine = match.odds.totalLine;
+                  const corners = mainCornerLine(match.odds.corners);
 
                   return (
                     <div
@@ -272,7 +246,7 @@ export const CompactLeagueMatchList: React.FC<CompactLeagueMatchListProps> = ({
                           {/* Home Team */}
                           <div className="flex items-center justify-between gap-2">
                             <div className="flex items-center gap-2 truncate">
-                              <div className="w-4 h-4 rounded-full bg-slate-800 flex items-center justify-center shrink-0 overflow-hidden">
+                              <div className="w-6 h-6 rounded-full bg-slate-200 p-0.5 flex items-center justify-center shrink-0 overflow-hidden">
                                 {match.homeTeam.logo ? (
                                   <img
                                     src={match.homeTeam.logo}
@@ -283,13 +257,13 @@ export const CompactLeagueMatchList: React.FC<CompactLeagueMatchListProps> = ({
                                     }}
                                   />
                                 ) : (
-                                  <span className="text-[8px] font-bold text-white">
+                                  <span className="text-[10px] font-bold text-slate-800">
                                     {match.homeTeam.shortName?.substring(0, 2) || 'L'}
                                   </span>
                                 )}
                               </div>
                               <span
-                                className={`text-xs font-semibold truncate ${
+                                className={`text-sm font-semibold truncate ${
                                   isFinished && (match.homeScore ?? 0) > (match.awayScore ?? 0)
                                     ? 'text-white font-bold'
                                     : 'text-slate-200'
@@ -299,16 +273,14 @@ export const CompactLeagueMatchList: React.FC<CompactLeagueMatchListProps> = ({
                               </span>
                             </div>
                             {(isLive || isFinished) && (
-                              <span className="font-mono text-xs font-extrabold text-white shrink-0">
-                                {match.homeScore ?? 0}
-                              </span>
+                              <LiveScore value={match.homeScore} className="px-1 text-sm font-extrabold text-white tabular-nums shrink-0" />
                             )}
                           </div>
 
                           {/* Away Team */}
                           <div className="flex items-center justify-between gap-2">
                             <div className="flex items-center gap-2 truncate">
-                              <div className="w-4 h-4 rounded-full bg-slate-800 flex items-center justify-center shrink-0 overflow-hidden">
+                              <div className="w-6 h-6 rounded-full bg-slate-200 p-0.5 flex items-center justify-center shrink-0 overflow-hidden">
                                 {match.awayTeam.logo ? (
                                   <img
                                     src={match.awayTeam.logo}
@@ -319,13 +291,13 @@ export const CompactLeagueMatchList: React.FC<CompactLeagueMatchListProps> = ({
                                     }}
                                   />
                                 ) : (
-                                  <span className="text-[8px] font-bold text-white">
+                                  <span className="text-[10px] font-bold text-slate-800">
                                     {match.awayTeam.shortName?.substring(0, 2) || 'V'}
                                   </span>
                                 )}
                               </div>
                               <span
-                                className={`text-xs font-semibold truncate ${
+                                className={`text-sm font-semibold truncate ${
                                   isFinished && (match.awayScore ?? 0) > (match.homeScore ?? 0)
                                     ? 'text-white font-bold'
                                     : 'text-slate-200'
@@ -335,53 +307,56 @@ export const CompactLeagueMatchList: React.FC<CompactLeagueMatchListProps> = ({
                               </span>
                             </div>
                             {(isLive || isFinished) && (
-                              <span className="font-mono text-xs font-extrabold text-white shrink-0">
-                                {match.awayScore ?? 0}
-                              </span>
+                              <LiveScore value={match.awayScore} className="px-1 text-sm font-extrabold text-white tabular-nums shrink-0" />
                             )}
                           </div>
                         </div>
-
-                        {/* Status / PREVIEW badge with light blue styling */}
-                        {!isLive && !isFinished && (
-                          <div className="hidden sm:block shrink-0 px-2 py-0.5 bg-[#0c1f38] border border-sky-500/40 rounded text-[10px] font-mono font-bold text-sky-300 group-hover:border-sky-400/60 transition-colors">
-                            PREVIEW
-                          </div>
-                        )}
                       </div>
 
                       {/* Right Side: Exact requested Odds Columns with light blue highlighting */}
-                      <div className="flex items-center justify-between md:justify-end gap-2 shrink-0 pt-2 md:pt-0 border-t md:border-t-0 border-slate-800/80">
-                        {/* ML (Moneyline 1X2) Box */}
-                        <div
-                          className="bg-[#0e223d] border border-sky-500/30 rounded-lg px-2 py-1 flex items-center gap-1.5 text-[11px] font-mono text-slate-300 shadow-2xs"
-                          title={`Cuotas 1X2 (Promedio Betano & BetPlay): Local ${homeAvg} | Empate ${drawAvg} | Visita ${awayAvg}`}
-                        >
-                          <span className="text-[10px] text-sky-400 font-sans font-bold">1X2</span>
-                          <span className="font-bold text-white">{homeAvg}</span>
-                          <span className="text-slate-600">|</span>
-                          <span className="text-slate-400 hidden sm:inline">{drawAvg}</span>
-                          <span className="text-slate-600 hidden sm:inline">|</span>
-                          <span className="font-bold text-white">{awayAvg}</span>
-                        </div>
-
-                        {/* AA (Ambos Anotan / BTTS) Box with light blue highlight */}
-                        <div
-                          className="bg-[#0e223d] border border-sky-500/30 rounded-lg px-2 py-1 flex items-center gap-1 text-[11px] font-mono text-slate-300 shadow-2xs"
-                          title="Ambos Equipos Anotan (AA: Sí)"
-                        >
-                          <span className="text-[10px] text-sky-400 font-sans font-bold">AA</span>
-                          <span className="font-bold text-sky-200">{aaAvg}</span>
-                        </div>
-
-                        {/* Corners (+8.5c) Box */}
-                        <div
-                          className="bg-[#141d2a] border border-slate-750 rounded-lg px-2 py-1 flex items-center gap-1 text-[11px] font-mono text-slate-300 shadow-2xs"
-                          title="Línea de Córners (+8.5 Córners Totales)"
-                        >
-                          <span className="text-[10px] text-emerald-400 font-sans font-bold">+8.5c</span>
-                          <span className="font-bold text-emerald-200">{cornersAvg}</span>
-                        </div>
+                      <div className="flex flex-wrap items-center md:justify-end gap-2 shrink-0 pt-2 md:pt-0 border-t md:border-t-0 border-slate-800/80">
+                        {match.odds.hasRealOdds ? (
+                          <>
+                            <div
+                              className="px-2 py-1 flex items-center gap-1.5 text-xs tabular-nums text-slate-300"
+                              title={`Local, empate, visitante. ${oddsSource(match.odds)}`}
+                            >
+                              <span className="text-slate-400 font-semibold">1X2</span>
+                              <span className="font-bold text-white">{formatOdd(match.odds.home)}</span>
+                                              <span>{formatOdd(match.odds.draw)}</span>
+                                              <span className="font-bold text-white">{formatOdd(match.odds.away)}</span>
+                            </div>
+                            {goalLine && match.odds.totalOver && (
+                              <div
+                                className="px-2 py-1 flex items-center gap-1 text-xs tabular-nums"
+                                title={`Más de ${goalLine} goles`}
+                              >
+                                <span className="text-slate-400 font-semibold">+{goalLine}</span>
+                                <span className="font-bold text-white">{formatOdd(match.odds.totalOver)}</span>
+                              </div>
+                            )}
+                            {match.odds.bttsYes && (
+                              <div
+                                className="px-2 py-1 flex items-center gap-1 text-xs tabular-nums"
+                                title="Ambos equipos anotan: sí"
+                              >
+                                <span className="text-slate-400 font-semibold">AA</span>
+                                <span className="font-bold text-white">{formatOdd(match.odds.bttsYes)}</span>
+                              </div>
+                            )}
+                            {corners && (
+                              <div
+                                className="px-2 py-1 flex items-center gap-1 text-xs tabular-nums"
+                                title={`Más de ${corners.line} córners`}
+                              >
+                                <span className="text-slate-400 font-semibold">+{corners.line} córners</span>
+                                <span className="font-bold text-white">{formatOdd(corners.over)}</span>
+                              </div>
+                            )}
+                          </>
+                        ) : (
+                          <span className="text-[11px] text-slate-400">Cuotas: {NOT_AVAILABLE.toLowerCase()}</span>
+                        )}
 
                         {/* Quick Stats trigger button */}
                         <button

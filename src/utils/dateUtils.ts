@@ -127,3 +127,11 @@ export function getTodayTabInfo(): DayTabInfo {
   const list = getDynamicDaysCarousel();
   return list.find((d) => d.isToday) || list[1] || list[0];
 }
+
+/** Whether a kickoff (Colombia day and "19:30" or "7:30 PM") was at least `agoMs` ago. */
+export function hasKickedOff(dateKey: string, time: string, agoMs = 0): boolean {
+  const match = formatColombia12h(time).match(/^(\d{1,2}):(\d{2}) (AM|PM)$/);
+  if (!dateKey || !match) return false;
+  const hour = (Number(match[1]) % 12) + (match[3] === 'PM' ? 12 : 0);
+  return new Date(`${dateKey}T${String(hour).padStart(2, '0')}:${match[2]}:00-05:00`).getTime() + agoMs <= Date.now();
+}

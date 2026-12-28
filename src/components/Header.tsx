@@ -1,8 +1,12 @@
 import React from 'react';
 import { Search, Flame, RefreshCw, Activity } from 'lucide-react';
+import { CountryFlag } from './CountryFlag';
 import { getTodayTabInfo, getColombiaCurrentTimeStr } from '../utils/dateUtils';
 
 interface HeaderProps {
+  activeModule: string;
+  onChangeModule: (module: string) => void;
+  onOpenCompetitions: () => void;
   onResetToHome: () => void;
   onOpenSearch: () => void;
   onRefreshData?: () => void;
@@ -10,6 +14,9 @@ interface HeaderProps {
 }
 
 export const Header: React.FC<HeaderProps> = ({
+  activeModule,
+  onChangeModule,
+  onOpenCompetitions,
   onResetToHome,
   onOpenSearch,
   onRefreshData,
@@ -44,17 +51,39 @@ export const Header: React.FC<HeaderProps> = ({
               </span>
             </div>
             <p className="text-[11px] text-slate-400 font-medium hidden sm:block">
-              Inteligencia Deportiva & Comparador de Cuotas Reales
+              Partidos, cuotas y estadísticas
             </p>
           </div>
         </button>
 
+        {/* Desktop menu; small screens use MobileNav */}
+        <nav className="hidden lg:flex items-center gap-1 text-sm font-semibold" aria-label="Principal">
+          {[
+            { id: 'partidos', label: 'Partidos', onClick: () => onChangeModule('partidos') },
+            { id: 'ligas', label: 'Ligas', onClick: onOpenCompetitions },
+            { id: 'picks', label: 'Mis picks', onClick: () => onChangeModule('picks') },
+            { id: 'nba', label: 'NBA', onClick: () => onChangeModule('nba') },
+          ].map((item) => (
+            <button
+              key={item.id}
+              onClick={item.onClick}
+              aria-current={activeModule === item.id ? 'page' : undefined}
+              className={`px-3 py-2 rounded-lg transition-colors cursor-pointer ${
+                activeModule === item.id ? 'bg-[#0f2442] text-sky-100' : 'text-slate-300 hover:text-white hover:bg-slate-800'
+              }`}
+            >
+              {item.label}
+            </button>
+          ))}
+        </nav>
+
         {/* Right side: Clean, dynamic Colombia time & quick search */}
         <div className="flex items-center gap-3">
           {/* Dynamic Colombia Date & Time Badge */}
-          <div className="hidden md:flex items-center gap-2 text-xs font-medium text-slate-300 bg-[#111D30] border border-slate-750 px-3 py-1.5 rounded-lg">
+          <div className="hidden xl:flex items-center gap-2 text-xs font-medium text-slate-300 bg-[#111D30] border border-slate-750 px-3 py-1.5 rounded-lg">
             <span className="inline-block w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-            <span>🇨🇴 {todayInfo.fullDate}</span>
+            <CountryFlag country="Colombia" className="w-4 h-2.5" />
+            <span>{todayInfo.fullDate}</span>
             <span className="text-slate-600">|</span>
             <span className="font-mono text-white font-semibold">{cotTime}</span>
           </div>
@@ -77,10 +106,10 @@ export const Header: React.FC<HeaderProps> = ({
             className="flex items-center gap-2.5 px-3.5 py-1.5 text-xs font-medium text-slate-300 bg-[#111D30] hover:bg-slate-800 hover:text-white border border-slate-750 hover:border-slate-600 rounded-lg transition-all shadow-xs cursor-pointer"
           >
             <Search className="w-3.5 h-3.5 text-slate-400" />
-            <span className="hidden sm:inline">Buscar jugador, árbitro o club...</span>
+            <span className="hidden sm:inline">Buscar club, liga o árbitro...</span>
             <span className="sm:hidden">Buscar</span>
-            <kbd className="hidden lg:inline-block px-1.5 py-0.5 text-[10px] bg-slate-850 border border-slate-700 rounded text-slate-400 font-mono">
-              ⌘K
+            <kbd className="hidden lg:inline-block px-1.5 py-0.5 text-[11px] bg-slate-850 border border-slate-700 rounded text-slate-400 font-mono">
+              {/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K'}
             </kbd>
           </button>
         </div>
