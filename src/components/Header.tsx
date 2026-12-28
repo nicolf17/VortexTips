@@ -106,11 +106,10 @@ export const Header: React.FC<HeaderProps> = ({
           {/* Clean Search Trigger */}
           <button
             onClick={onOpenSearch}
-            className="flex items-center gap-2.5 px-3.5 py-1.5 text-xs font-medium text-slate-300 bg-[#111D30] hover:bg-slate-800 hover:text-white border border-slate-750 hover:border-slate-600 rounded-lg transition-all shadow-xs cursor-pointer"
+            className="hidden sm:flex items-center gap-2.5 px-3.5 py-1.5 text-xs font-medium text-slate-300 bg-[#111D30] hover:bg-slate-800 hover:text-white border border-slate-750 hover:border-slate-600 rounded-lg transition-all shadow-xs cursor-pointer"
           >
             <Search className="w-3.5 h-3.5 text-slate-400" />
-            <span className="hidden sm:inline">Buscar partido</span>
-            <span className="sm:hidden">Buscar</span>
+            <span>Buscar partido</span>
             <kbd className="hidden lg:inline-block px-1.5 py-0.5 text-[11px] bg-slate-850 border border-slate-700 rounded text-slate-400 font-mono">
               {/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K'}
             </kbd>
