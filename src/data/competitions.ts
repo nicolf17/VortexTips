@@ -1,0 +1,15 @@
+export const COMPETITIONS_SIDEBAR = [
+  { id: 'ALL', name: 'Todas las ligas', icon: '🌐' },
+  { id: 'UCL', name: 'Champions League', icon: '⭐' },
+  { id: 'COL', name: 'Liga BetPlay (Colombia)', icon: '🇨🇴' },
+  { id: 'EPL', name: 'Premier League', icon: '🏴󠁧󠁢󠁥󠁮󠁧󠁿' },
+  { id: 'ESP', name: 'LaLiga EA Sports', icon: '🇪🇸' },
+  { id: 'ITA', name: 'Serie A', icon: '🇮🇹' },
+  { id: 'GER', name: 'Bundesliga', icon: '🇩🇪' },
+  { id: 'FRA', name: 'Ligue 1', icon: '🇫🇷' },
+  { id: 'UEL', name: 'Europa League', icon: '🏆' },
+  { id: 'LIB', name: 'Copa Libertadores', icon: '🌎' },
+  { id: 'ARG', name: 'Liga Profesional', icon: '🇦🇷' },
+  { id: 'BRA', name: 'Brasileirão', icon: '🇧🇷' },
+  { id: 'LMX', name: 'Liga MX', icon: '🇲🇽' },
+];

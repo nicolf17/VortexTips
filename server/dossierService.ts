@@ -1,17 +1,16 @@
 import type {
-  DetailedMatchStats,
   Match,
   MatchOdds,
-  RefereeInfo,
   SampleAggregateMetrics,
-  SourceMeta,
   ValidationStatus,
   VerifiedAbsenceItem,
   VerifiedHistoricalMatch,
   VerifiedMatchDossier,
+  VerifiedMatchStats,
+  VerifiedRefereeInfo,
   VerifiedTeamSummary,
 } from '../src/types/football.ts';
-import { fetchExactMatchStats, LEAGUES_CONFIG } from './espnService.ts';
+import { fetchExactMatchStats, fetchRawSummary, LEAGUES_CONFIG } from './espnService.ts';
 
 const fotmobMatchesCache = new Map<string, { data: any; timestamp: number }>();
 const fotmobDetailsCache = new Map<string, { data: any; timestamp: number }>();
@@ -759,7 +758,7 @@ function computeInternalModel(
   home: VerifiedTeamSummary,
   away: VerifiedTeamSummary,
   h2h: VerifiedMatchDossier['h2h'],
-  referee: RefereeInfo,
+  referee: VerifiedRefereeInfo,
   odds?: MatchOdds
 ): VerifiedMatchDossier['modelEstimates'] {
   const hSample = home.overallMetrics.sampleSize;
@@ -841,10 +840,18 @@ function computeInternalModel(
   let over25Prob = Math.round(pOver25 * 100);
   let bttsProb = Math.round(pBtts * 100);
 
-  if (odds?.hasRealOdds && odds.home > 1.01 && odds.draw > 1.01 && odds.away > 1.01) {
-    const invH = 1 / odds.home;
-    const invD = 1 / odds.draw;
-    const invA = 1 / odds.away;
+  const oddHome = odds?.home ?? 0;
+  const oddDraw = odds?.draw ?? 0;
+  const oddAway = odds?.away ?? 0;
+  const oddOver25 = odds?.over25 ?? 0;
+  const oddUnder25 = odds?.under25 ?? 0;
+  const oddBttsYes = odds?.bttsYes ?? 0;
+  const oddBttsNo = odds?.bttsNo ?? 0;
+
+  if (odds?.hasRealOdds && oddHome > 1.01 && oddDraw > 1.01 && oddAway > 1.01) {
+    const invH = 1 / oddHome;
+    const invD = 1 / oddDraw;
+    const invA = 1 / oddAway;
     const sum1x2 = invH + invD + invA;
     const mktH = invH / sum1x2;
     const mktD = invD / sum1x2;
@@ -858,15 +865,15 @@ function computeInternalModel(
     drawProb = Math.round((adjD / sumAdj) * 100);
     awayWinProb = Math.max(1, 100 - homeWinProb - drawProb);
 
-    if (odds.over25 > 1.01 && odds.under25 > 1.01) {
-      const invO = 1 / odds.over25;
-      const invU = 1 / odds.under25;
+    if (oddOver25 > 1.01 && oddUnder25 > 1.01) {
+      const invO = 1 / oddOver25;
+      const invU = 1 / oddUnder25;
       const mktO = invO / (invO + invU);
       over25Prob = Math.round((mktO * 0.65 + pOver25 * 0.35) * 100);
     }
-    if (odds.bttsYes > 1.01 && odds.bttsNo > 1.01) {
-      const invY = 1 / odds.bttsYes;
-      const invN = 1 / odds.bttsNo;
+    if (oddBttsYes > 1.01 && oddBttsNo > 1.01) {
+      const invY = 1 / oddBttsYes;
+      const invN = 1 / oddBttsNo;
       const mktY = invY / (invY + invN);
       bttsProb = Math.round((mktY * 0.65 + pBtts * 0.35) * 100);
     }
@@ -876,7 +883,7 @@ function computeInternalModel(
     home.splitMetrics.sampleSize > 0 ? ` (incluye ${home.splitMetrics.sampleSize} de local y ${away.splitMetrics.sampleSize} de visita)` : ''
   }.`;
 
-  if (!odds?.hasRealOdds || !odds.home || !odds.away) {
+  if (!odds?.hasRealOdds || !oddHome || !oddAway) {
     return {
       isOfficial: false,
       disclaimer:
@@ -898,16 +905,11 @@ function computeInternalModel(
     };
   }
 
-  const betano = odds.betano;
-  const betplay = odds.betplay;
-
   interface Candidate {
     market: string;
     marketCategory: string;
     selection: string;
     probPct: number;
-    betanoOdd: number;
-    betplayOdd: number;
     avgOdd: number;
     rationale: string;
     contextTag: string;
@@ -915,7 +917,7 @@ function computeInternalModel(
 
   const candidates: Candidate[] = [];
 
-  if (odds.over25 > 1.05) {
+  if (oddOver25 > 1.05) {
     const totalGoalAvg = Number(
       ((home.overallMetrics.goalsForAvg! + home.overallMetrics.goalsAgainstAvg! + away.overallMetrics.goalsForAvg! + away.overallMetrics.goalsAgainstAvg!) / 2).toFixed(2)
     );
@@ -929,23 +931,19 @@ function computeInternalModel(
       marketCategory: 'Modelo Goles • Muestra Verificada',
       selection: 'Más de 2.5 Goles',
       probPct: over25Prob,
-      betanoOdd: betano?.over25 || odds.over25,
-      betplayOdd: betplay?.over25 || odds.over25,
-      avgOdd: odds.over25,
+      avgOdd: oddOver25,
       contextTag: `Prom. combinado ${totalGoalAvg} goles/p (${hSample}+${aSample} juegos) • ${h2h.matches.length > 0 ? `H2H ${h2hOver25}/${h2h.matches.length} +2.5G` : 'Sin H2H'}`,
       rationale: `${homeName} promedia ${home.overallMetrics.goalsForAvg} GF y ${home.overallMetrics.goalsAgainstAvg} GC en ${hSample} juegos; ${awayName} promedia ${away.overallMetrics.goalsForAvg} GF y ${away.overallMetrics.goalsAgainstAvg} GC en ${aSample} juegos. ${h2hSnippet}`,
     });
   }
 
-  if (odds.bttsYes > 1.05) {
+  if (oddBttsYes > 1.05) {
     candidates.push({
       market: 'Ambos Equipos Marcan (Sí)',
       marketCategory: 'Tendencia Anotadora • Verificada',
       selection: 'Ambos Marcan: Sí',
       probPct: bttsProb,
-      betanoOdd: betano?.bttsYes || odds.bttsYes,
-      betplayOdd: betplay?.bttsYes || odds.bttsYes,
-      avgOdd: odds.bttsYes,
+      avgOdd: oddBttsYes,
       contextTag: `AA en muestra: ${home.overallMetrics.bttsCount}/${hSample} (L) y ${away.overallMetrics.bttsCount}/${aSample} (V)`,
       rationale: `En sus últimos partidos verificados, ambos anotaron en ${home.overallMetrics.bttsCount}/${hSample} juegos de ${homeName} y en ${away.overallMetrics.bttsCount}/${aSample} de ${awayName}.`,
     });
@@ -956,9 +954,7 @@ function computeInternalModel(
     marketCategory: 'Resultado 1X2 • Modelo Poisson',
     selection: homeName,
     probPct: homeWinProb,
-    betanoOdd: betano?.home || odds.home,
-    betplayOdd: betplay?.home || odds.home,
-    avgOdd: odds.home,
+    avgOdd: oddHome,
     contextTag: `Forma verificada: ${home.overallMetrics.wins}V-${home.overallMetrics.draws}E-${home.overallMetrics.losses}D vs ${away.overallMetrics.wins}V-${away.overallMetrics.draws}E-${away.overallMetrics.losses}D`,
     rationale: `${homeName} registra ${home.overallMetrics.wins}V-${home.overallMetrics.draws}E-${home.overallMetrics.losses}D en ${hSample} partidos recientes frente a ${away.overallMetrics.wins}V-${away.overallMetrics.draws}E-${away.overallMetrics.losses}D de ${awayName}.`,
   });
@@ -968,9 +964,7 @@ function computeInternalModel(
     marketCategory: 'Resultado 1X2 • Modelo Poisson',
     selection: awayName,
     probPct: awayWinProb,
-    betanoOdd: betano?.away || odds.away,
-    betplayOdd: betplay?.away || odds.away,
-    avgOdd: odds.away,
+    avgOdd: oddAway,
     contextTag: `Visitante: ${away.overallMetrics.wins}V-${away.overallMetrics.draws}E-${away.overallMetrics.losses}D en últimos ${aSample}`,
     rationale: `${awayName} suma ${away.overallMetrics.wins} victorias y ${away.overallMetrics.goalsForAvg} goles/p en sus últimos ${aSample} juegos verificados.`,
   });
@@ -1027,8 +1021,6 @@ function computeInternalModel(
           ? best.marketCategory
           : `${best.marketCategory} (Sin +EV positivo)`,
       selection: best.selection,
-      betanoOdd: best.betanoOdd,
-      betplayOdd: best.betplayOdd,
       bookmakerOdd: best.avgOdd,
       fairOdd: best.fairOdd,
       expectedValue: best.ev,
@@ -1066,8 +1058,10 @@ export async function buildVerifiedMatchDossier(params: {
   }
 
   const fetchedAt = new Date().toISOString();
-  const exactSummary = await fetchExactMatchStats(leagueSlug, eventId);
-  const rawSummary = exactSummary?.rawSummary;
+  const [exactSummary, rawSummary] = await Promise.all([
+    fetchExactMatchStats(leagueSlug, eventId),
+    fetchRawSummary(leagueSlug, eventId).catch(() => null),
+  ]);
   if (!rawSummary?.header?.competitions?.[0]) {
     return null;
   }
@@ -1191,7 +1185,7 @@ export async function buildVerifiedMatchDossier(params: {
   const fmRef = fotmobMatch?.details?.content?.matchFacts?.infoBox?.Referee;
   const fmRefName: string | null = fmRef?.text || null;
 
-  let referee: RefereeInfo;
+  let referee: VerifiedRefereeInfo;
   if (espnOfficial) {
     const statsList: any[] = Array.isArray(fmRef?.stats) && fmRefName ? fmRef.stats : [];
     const getFmRefStat = (t: string) => statsList.find((s) => s.type === t)?.value;
@@ -1345,7 +1339,7 @@ export async function buildVerifiedMatchDossier(params: {
   };
 
   // Real match stats & lineups (include FotMob real expected_goals ONLY if FotMob actually provides it!)
-  let mergedStats: DetailedMatchStats | null = exactSummary?.detailedStats || null;
+  let mergedStats: VerifiedMatchStats | null = exactSummary?.detailedStats || null;
   let hasXg = Boolean(mergedStats?.xg);
 
   const fmTopStats: any[] =

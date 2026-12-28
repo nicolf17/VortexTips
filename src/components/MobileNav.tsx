@@ -1,5 +1,5 @@
 import React from 'react';
-import { Trophy, Globe, Search, Users, Flame } from 'lucide-react';
+import { Bookmark, Trophy, Globe, Search, Volleyball } from 'lucide-react';
 
 interface MobileNavProps {
   activeModule: string;
@@ -57,30 +57,30 @@ export const MobileNav: React.FC<MobileNavProps> = ({
           <span className="text-[11px] font-bold">Buscar</span>
         </button>
 
-        {/* Árbitros & Disciplina */}
+        {/* Mis picks */}
         <button
-          onClick={() => setActiveModule('disciplina')}
+          onClick={() => setActiveModule('picks')}
           className={`flex flex-col items-center justify-center py-1.5 rounded-xl transition-all cursor-pointer ${
-            activeModule === 'disciplina'
+            activeModule === 'picks'
               ? 'text-white font-extrabold bg-[#1b2538] border border-slate-700'
               : 'text-slate-400 hover:text-white'
           }`}
         >
-          <Users className="w-4 h-4 mb-1 text-slate-300" />
-          <span className="text-[11px] font-bold">Árbitros</span>
+          <Bookmark className="w-4 h-4 mb-1 text-slate-300" />
+          <span className="text-[11px] font-bold">Picks</span>
         </button>
 
-        {/* Radar Props */}
+        {/* NBA */}
         <button
-          onClick={() => setActiveModule('props')}
+          onClick={() => setActiveModule('nba')}
           className={`flex flex-col items-center justify-center py-1.5 rounded-xl transition-all cursor-pointer ${
-            activeModule === 'props'
+            activeModule === 'nba'
               ? 'text-white font-extrabold bg-[#1b2538] border border-slate-700'
               : 'text-slate-400 hover:text-white'
           }`}
         >
-          <Flame className="w-4 h-4 mb-1 text-slate-300" />
-          <span className="text-[11px] font-bold">Radar</span>
+          <Volleyball className="w-4 h-4 mb-1 text-slate-300" />
+          <span className="text-[11px] font-bold">NBA</span>
         </button>
       </div>
     </div>

@@ -1,4 +1,5 @@
-// Real-World Football Data Service from ESPN & Opta Official Feeds
+import { espnJson } from './espnClient.ts';
+// Football data service (source: ESPN)
 const TEAM_TRANSLATIONS: Record<string, string> = {
   'bayern munich': 'Bayern de Múnich',
   'bayern munchen': 'Bayern de Múnich',
@@ -137,84 +138,89 @@ export function translateTeamName(name?: string): string {
   if (TEAM_TRANSLATIONS[unaccented]) return TEAM_TRANSLATIONS[unaccented];
   return cleaned;
 }
+type StatPair = [number | null, number | null];
+type FormResult = 'W' | 'D' | 'L';
+
+export interface MatchEvent {
+  type: string;
+  minute: string;
+  text: string;
+  team?: 'home' | 'away';
+  player?: string;
+  assist?: string;
+  subIn?: string;
+  subOut?: string;
+}
+
+// null means ESPN did not publish the value. Never replace it with an estimate.
 export interface RawEspnMatch {
   id: string;
   league: string;
   leagueCode: string;
   leagueSlug: string;
-  round: string;
+  round: string | null;
   status: 'SCHEDULED' | 'LIVE' | 'FINISHED' | 'POSTPONED' | 'CANCELLED' | 'SUSPENDED';
   minute?: number;
   timeDisplay: string;
   dateKey: string;
   dateFormatted: string;
-  stadium: string;
-  homeTeam: {
-    id: string;
-    name: string;
-    shortName: string;
-    logo: string;
-    score: number | null;
-    record?: string;
-  };
-  awayTeam: {
-    id: string;
-    name: string;
-    shortName: string;
-    logo: string;
-    score: number | null;
-    record?: string;
-  };
+  stadium: string | null;
+  homeTeam: RawTeam;
+  awayTeam: RawTeam;
   odds: {
-    home: number;
-    draw: number;
-    away: number;
-    over25: number;
-    under25: number;
-    bttsYes: number;
-    bttsNo: number;
-    cornersOver85?: number;
-    provider: string;
-    hasRealOdds?: boolean;
-    betano?: any;
-    betplay?: any;
+    home: number | null;
+    draw: number | null;
+    away: number | null;
+    totalLine: number | null;
+    totalOver: number | null;
+    totalUnder: number | null;
+    provider: string | null;
+    hasRealOdds: boolean;
   };
-  detailedStats: {
-    shotsTotal: [number, number];
-    shotsOnTarget: [number, number];
-    shotsOffTarget: [number, number];
-    blockedShots: [number, number];
-    possession: [number, number];
-    passesTotal: [number, number];
-    passesCompleted: [number, number];
-    passAccuracy: [number, number];
-    fouls: [number, number];
-    yellowCards: [number, number];
-    redCards: [number, number];
-    offsides: [number, number];
-    corners: [number, number];
-    saves: [number, number];
-    xg: [number, number];
+  refereeName: string | null;
+  detailedStats?: Record<string, StatPair>;
+  events?: MatchEvent[];
+  rosters?: any;
+  h2h?: any[];
+}
+
+interface RawTeam {
+  id: string;
+  name: string;
+  shortName: string;
+  logo: string;
+  color?: string | null;
+  altColor?: string | null;
+  score: number | null;
+  record?: string;
+  form: FormResult[];
+}
+
+function parseForm(form: unknown): FormResult[] {
+  return typeof form === 'string'
+    ? (form.toUpperCase().split('').filter((c) => c === 'W' || c === 'D' || c === 'L') as FormResult[])
+    : [];
+}
+
+// ESPN key events, reduced to the ones that matter and labelled in Spanish
+function parseKeyEvent(ev: any, homeId: string): MatchEvent | null {
+  const kind = String(ev.type?.type || '');
+  const names: string[] = (ev.participants || []).map((p: any) => p.athlete?.displayName).filter(Boolean);
+  const base = {
+    minute: ev.clock?.displayValue || '',
+    team: ev.team?.id ? (String(ev.team.id) === homeId ? ('home' as const) : ('away' as const)) : undefined,
   };
-  refereeInfo?: {
-    name: string;
-    country: string;
-    yellowAvg: number;
-    redTotal: number;
-    foulsAvg: number;
-    penaltiesAvg: number;
-    trendDescription: string;
-  };
-  events?: Array<{
-    type: string;
-    minute: string;
-    text: string;
-    team?: 'home' | 'away';
-  }>;
-  rosters?: {
-    home: Array<{ name: string; position: string; jersey: string }>;
-    away: Array<{ name: string; position: string; jersey: string }>;
-  };
+  if (kind === 'own-goal') return { ...base, type: 'goal', text: 'Autogol a favor', player: names[0] };
+  if (kind.startsWith('penalty')) {
+    const scored = kind.includes('scored');
+    return { ...base, type: scored ? 'goal' : 'penalty_missed', text: scored ? 'Gol de penalti' : 'Penalti fallado', player: names[0] };
+  }
+  if (kind.startsWith('goal')) return { ...base, type: 'goal', text: 'Gol', player: names[0], assist: names[1] };
+  if (kind.includes('red-card')) return { ...base, type: 'red_card', text: 'Tarjeta roja', player: names[0] };
+  if (kind.includes('yellow-card')) return { ...base, type: 'yellow_card', text: 'Tarjeta amarilla', player: names[0] };
+  if (kind === 'substitution') return { ...base, type: 'sub', text: 'Sustitución', subIn: names[0], subOut: names[1] };
+  if (kind.startsWith('var')) return { ...base, type: 'var', text: 'Revisión de VAR' };
+  return null;
 }
 
 export const LEAGUES_CONFIG = [
@@ -276,6 +282,7 @@ export const LEAGUES_CONFIG = [
 
 function parseOddsValue(odds: any): number | null {
   if (odds === undefined || odds === null || odds === '') return null;
+  if (String(odds).trim().toUpperCase() === 'EVEN') return 2;
   let num: number;
   if (typeof odds === 'number') {
     num = odds;
@@ -299,119 +306,126 @@ function parseOddsValue(odds: any): number | null {
   return null;
 }
 
-// In-memory cache for scoreboards (30s) and summaries (60s)
+// In-memory cache for scoreboards (15s, or 3 min for other days with nothing in play) and summaries (30s)
 const scoreboardCache = new Map<string, { data: RawEspnMatch[]; timestamp: number }>();
 const summaryCache = new Map<string, { data: any; timestamp: number }>();
 
 // Fetch exact real statistics, lineups and events from match summary endpoint
+export async function fetchRawSummary(leagueSlug: string, eventId: string): Promise<any | null> {
+  return espnJson(`http://site.api.espn.com/apis/site/v2/sports/soccer/${leagueSlug}/summary?event=${eventId}`);
+}
+
 export async function fetchExactMatchStats(leagueSlug: string, eventId: string) {
   const cacheKey = `${leagueSlug}_${eventId}`;
   const cached = summaryCache.get(cacheKey);
-  if (cached && Date.now() - cached.timestamp < 60000) {
+  if (cached && Date.now() - cached.timestamp < 30000) {
     return cached.data;
   }
 
   try {
-    const url = `http://site.api.espn.com/apis/site/v2/sports/soccer/${leagueSlug}/summary?event=${eventId}`;
-    const res = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' } });
-    if (!res.ok) return null;
+    const data = await fetchRawSummary(leagueSlug, eventId);
+    if (!data) return null;
+    const teams: any[] = data.boxscore?.teams || [];
+    const headerTeams: any[] = data.header?.competitions?.[0]?.competitors || [];
+    if (teams.length < 2 && headerTeams.length < 2) return null;
 
-    const data = await res.json();
-    const teams = data.boxscore?.teams;
-    if (!teams || teams.length < 2) return null;
+    const homeId = String(headerTeams.find((c) => c.homeAway === 'home')?.team?.id || teams[0]?.team?.id || '');
+    const homeBox = teams.find((t) => t.homeAway === 'home') || teams[0];
+    const awayBox = teams.find((t) => t.homeAway === 'away') || teams[1];
 
-    const getStat = (teamIdx: number, statName: string): number => {
-      const st = teams[teamIdx]?.statistics?.find((s: any) => s.name === statName);
-      if (!st) return 0;
-      const val = parseFloat(st.displayValue);
-      return isNaN(val) ? 0 : val;
-    };
+    const pair = (statName: string): StatPair =>
+      [homeBox, awayBox].map((box) => {
+        const val = parseFloat(box?.statistics?.find((s: any) => s.name === statName)?.displayValue);
+        return isNaN(val) ? null : val;
+      }) as StatPair;
+    const combine = (fn: (side: 0 | 1) => number | null): StatPair => [fn(0), fn(1)];
 
-    const homeShots = getStat(0, 'totalShots');
-    const awayShots = getStat(1, 'totalShots');
-    const homeOnTarget = getStat(0, 'shotsOnTarget');
-    const awayOnTarget = getStat(1, 'shotsOnTarget');
-    const homePoss = getStat(0, 'possessionPct') || 50;
-    const awayPoss = getStat(1, 'possessionPct') || (100 - homePoss);
-    const homeFouls = getStat(0, 'foulsCommitted');
-    const awayFouls = getStat(1, 'foulsCommitted');
-    const homeYellows = getStat(0, 'yellowCards');
-    const awayYellows = getStat(1, 'yellowCards');
-    const homeReds = getStat(0, 'redCards');
-    const awayReds = getStat(1, 'redCards');
-    const homeOffsides = getStat(0, 'offsides');
-    const awayOffsides = getStat(1, 'offsides');
-    const homeCorners = getStat(0, 'wonCorners');
-    const awayCorners = getStat(1, 'wonCorners');
-    const homeSaves = getStat(0, 'saves');
-    const awaySaves = getStat(1, 'saves');
-    const homePasses = getStat(0, 'totalPasses');
-    const awayPasses = getStat(1, 'totalPasses');
-    const homePassAcc = getStat(0, 'accuratePasses');
-    const awayPassAcc = getStat(1, 'accuratePasses');
-    const homeBlocked = getStat(0, 'blockedShots');
-    const awayBlocked = getStat(1, 'blockedShots');
+    const shotsTotal = pair('totalShots');
+    const shotsOnTarget = pair('shotsOnTarget');
+    const blockedShots = pair('blockedShots');
+    const passesTotal = pair('totalPasses');
+    const passesCompleted = pair('accuratePasses');
 
-    // Parse events (goals, cards, substitutions)
-    const events: Array<{ type: string; minute: string; text: string; team?: 'home' | 'away' }> = [];
-    if (Array.isArray(data.keyEvents)) {
-      data.keyEvents.forEach((ev: any) => {
-        if (ev.type?.text && ev.text) {
-          events.push({
-            type: ev.type.text,
-            minute: ev.clock?.displayValue || '',
-            text: ev.text,
-            team: ev.team?.id === teams[0]?.team?.id ? 'home' : 'away',
-          });
-        }
-      });
-    }
+    const events = (Array.isArray(data.keyEvents) ? data.keyEvents : [])
+      .map((ev: any) => parseKeyEvent(ev, homeId))
+      .filter((ev: MatchEvent | null): ev is MatchEvent => ev !== null);
 
-    // Parse lineups/rosters
-    let rosters: { home: any[]; away: any[] } | undefined = undefined;
-    if (Array.isArray(data.rosters) && data.rosters.length >= 2) {
-      rosters = {
-        home: (data.rosters[0]?.roster || []).slice(0, 11).map((p: any) => ({
-          name: p.athlete?.displayName || p.athlete?.shortName || 'Jugador',
-          position: p.position?.displayName || p.position?.abbreviation || 'Titular',
+    // Lineups: only once ESPN has published who starts
+    const rosterFor = (side: 'home' | 'away') => (data.rosters || []).find((r: any) => r.homeAway === side);
+    const mapPlayers = (roster: any, starters: boolean) =>
+      (roster?.roster || [])
+        .filter((p: any) => Boolean(p.starter) === starters)
+        .map((p: any) => ({
+          name: p.athlete?.displayName || p.athlete?.shortName || 'No disponible',
+          position: p.position?.abbreviation || '',
           jersey: p.jersey || '-',
-        })),
-        away: (data.rosters[1]?.roster || []).slice(0, 11).map((p: any) => ({
-          name: p.athlete?.displayName || p.athlete?.shortName || 'Jugador',
-          position: p.position?.displayName || p.position?.abbreviation || 'Titular',
-          jersey: p.jersey || '-',
-        })),
-      };
-    }
+        }));
+    const homeRoster = rosterFor('home');
+    const awayRoster = rosterFor('away');
+    const homeXI = mapPlayers(homeRoster, true);
+    const awayXI = mapPlayers(awayRoster, true);
+    const rosters =
+      homeXI.length || awayXI.length
+        ? {
+            formationHome: homeRoster?.formation,
+            formationAway: awayRoster?.formation,
+            home: homeXI,
+            away: awayXI,
+            benchHome: mapPlayers(homeRoster, false),
+            benchAway: mapPlayers(awayRoster, false),
+          }
+        : undefined;
+
+    // Previous meetings, without the match being viewed
+    const h2h = (data.seasonseries?.[0]?.events || [])
+      .filter((ev: any) => String(ev.id) !== String(eventId) && (ev.statusType?.state === 'post' || ev.status === 'post'))
+      .map((ev: any) => {
+        const h = ev.competitors?.find((c: any) => c.homeAway === 'home');
+        const a = ev.competitors?.find((c: any) => c.homeAway === 'away');
+        const hs = parseInt(String(h?.score ?? ''), 10);
+        const as = parseInt(String(a?.score ?? ''), 10);
+        if (isNaN(hs) || isNaN(as)) return null;
+        return {
+          date: new Date(ev.date).toLocaleDateString('es-CO', {
+            timeZone: 'America/Bogota', day: 'numeric', month: 'short', year: 'numeric',
+          }),
+          home: translateTeamName(h.team?.displayName || 'Local'),
+          away: translateTeamName(a.team?.displayName || 'Visitante'),
+          score: `${hs} - ${as}`,
+          winner: hs > as ? 'home' : hs < as ? 'away' : 'draw',
+        };
+      })
+      .filter(Boolean);
 
     const result = {
       detailedStats: {
-        shotsTotal: [homeShots, awayShots] as [number, number],
-        shotsOnTarget: [homeOnTarget, awayOnTarget] as [number, number],
-        shotsOffTarget: [Math.max(0, homeShots - homeOnTarget - homeBlocked), Math.max(0, awayShots - awayOnTarget - awayBlocked)] as [number, number],
-        blockedShots: [homeBlocked, awayBlocked] as [number, number],
-        possession: [Math.round(homePoss), Math.round(awayPoss)] as [number, number],
-        passesTotal: [homePasses, awayPasses] as [number, number],
-        passesCompleted: [homePassAcc, awayPassAcc] as [number, number],
-        passAccuracy: [
-          homePasses > 0 ? Math.round((homePassAcc / homePasses) * 100) : 82,
-          awayPasses > 0 ? Math.round((awayPassAcc / awayPasses) * 100) : 80,
-        ] as [number, number],
-        fouls: [homeFouls, awayFouls] as [number, number],
-        yellowCards: [homeYellows, awayYellows] as [number, number],
-        redCards: [homeReds, awayReds] as [number, number],
-        offsides: [homeOffsides, awayOffsides] as [number, number],
-        corners: [homeCorners, awayCorners] as [number, number],
-        saves: [homeSaves, awaySaves] as [number, number],
-        xg: [
-          parseFloat((0.15 + (homeOnTarget * 0.32) + (homeShots * 0.05)).toFixed(2)),
-          parseFloat((0.15 + (awayOnTarget * 0.32) + (awayShots * 0.05)).toFixed(2)),
-        ] as [number, number],
+        shotsTotal,
+        shotsOnTarget,
+        shotsOffTarget: combine((i) => {
+          const [t, on, bl] = [shotsTotal[i], shotsOnTarget[i], blockedShots[i]];
+          return t === null || on === null || bl === null ? null : Math.max(0, t - on - bl);
+        }),
+        blockedShots,
+        possession: pair('possessionPct'),
+        passesTotal,
+        passesCompleted,
+        passAccuracy: combine((i) => {
+          const [t, ok] = [passesTotal[i], passesCompleted[i]];
+          return t && ok !== null ? Math.round((ok / t) * 100) : null;
+        }),
+        fouls: pair('foulsCommitted'),
+        yellowCards: pair('yellowCards'),
+        redCards: pair('redCards'),
+        offsides: pair('offsides'),
+        corners: pair('wonCorners'),
+        saves: pair('saves'),
+        xg: pair('expectedGoals'),
       },
       events,
       rosters,
-      referee: data.gameInfo?.officials?.[0]?.displayName,
-      venue: data.gameInfo?.venue?.fullName,
+      h2h,
+      referee: (data.gameInfo?.officials?.[0]?.displayName as string | undefined) || null,
+      venue: (data.gameInfo?.venue?.fullName as string | undefined) || null,
     };
 
     summaryCache.set(cacheKey, { data: result, timestamp: Date.now() });
@@ -422,395 +436,207 @@ export async function fetchExactMatchStats(leagueSlug: string, eventId: string) 
   }
 }
 
+type League = (typeof LEAGUES_CONFIG)[number];
+
+/** Matches in a league scoreboard, which covers a day (YYYYMMDD) or a whole month (YYYYMM). */
+function parseScoreboard(league: League, data: any): RawEspnMatch[] {
+  const results: RawEspnMatch[] = [];
+  const events = data?.events || [];
+  try {
+    for (const ev of events) {
+      const comp = ev.competitions?.[0];
+      if (!comp) continue;
+
+      const homeComp = comp.competitors?.find((c: any) => c.homeAway === 'home');
+      const awayComp = comp.competitors?.find((c: any) => c.homeAway === 'away');
+      if (!homeComp || !awayComp) continue;
+
+      const state = ev.status?.type?.state; // 'in', 'pre', 'post'
+      const statusName = (ev.status?.type?.name || '').toLowerCase();
+      const statusDesc = (ev.status?.type?.description || '').toLowerCase();
+
+      let matchStatus: 'SCHEDULED' | 'LIVE' | 'FINISHED' | 'POSTPONED' | 'CANCELLED' | 'SUSPENDED' = 'SCHEDULED';
+      if (state === 'in') {
+        matchStatus = 'LIVE';
+      } else if (state === 'post' || statusName.includes('ft') || statusDesc.includes('final')) {
+        matchStatus = 'FINISHED';
+      } else if (statusName.includes('post') || statusDesc.includes('aplazado') || statusDesc.includes('postponed')) {
+        matchStatus = 'POSTPONED';
+      } else if (statusName.includes('canc') || statusDesc.includes('cancelado') || statusDesc.includes('cancelled')) {
+        matchStatus = 'CANCELLED';
+      } else if (statusName.includes('susp') || statusDesc.includes('suspendido') || statusDesc.includes('suspended')) {
+        matchStatus = 'SUSPENDED';
+      } else {
+        matchStatus = 'SCHEDULED';
+      }
+
+      const clockDisplay = ev.status?.type?.detail || ev.status?.displayClock || statusDesc;
+      const minuteNum = parseInt(String(ev.status?.displayClock || '').replace("'", ''), 10) || undefined;
+
+      // Odds exactly as ESPN publishes them (a single bookmaker, normally DraftKings)
+      const rawOdds = comp.odds?.[0];
+
+      const homeRaw = rawOdds?.moneyline?.home?.close?.odds ?? 
+                      rawOdds?.moneyline?.home?.open?.odds ?? 
+                      rawOdds?.moneyline?.home?.current?.odds ?? 
+                      rawOdds?.home?.close?.odds ?? 
+                      rawOdds?.home?.odds ?? 
+                      rawOdds?.homeOdds?.moneyLine;
+
+      const drawRaw = rawOdds?.moneyline?.draw?.close?.odds ?? 
+                      rawOdds?.moneyline?.draw?.open?.odds ?? 
+                      rawOdds?.moneyline?.draw?.current?.odds ?? 
+                      rawOdds?.draw?.close?.odds ?? 
+                      rawOdds?.draw?.odds ?? 
+                      rawOdds?.drawOdds?.moneyLine;
+
+      const awayRaw = rawOdds?.moneyline?.away?.close?.odds ?? 
+                      rawOdds?.moneyline?.away?.open?.odds ?? 
+                      rawOdds?.moneyline?.away?.current?.odds ?? 
+                      rawOdds?.away?.close?.odds ?? 
+                      rawOdds?.away?.odds ?? 
+                      rawOdds?.awayOdds?.moneyLine;
+
+      const overRaw = rawOdds?.total?.over?.close?.odds ?? 
+                      rawOdds?.total?.over?.open?.odds ?? 
+                      rawOdds?.total?.over?.current?.odds ?? 
+                      rawOdds?.over?.close?.odds ?? 
+                      rawOdds?.over?.odds;
+
+      const underRaw = rawOdds?.total?.under?.close?.odds ?? 
+                       rawOdds?.total?.under?.open?.odds ?? 
+                       rawOdds?.total?.under?.current?.odds ?? 
+                       rawOdds?.under?.close?.odds ?? 
+                       rawOdds?.under?.odds;
+
+      const oddHome = parseOddsValue(homeRaw);
+      const oddDraw = parseOddsValue(drawRaw);
+      const oddAway = parseOddsValue(awayRaw);
+      const totalLine = typeof rawOdds?.overUnder === 'number' ? rawOdds.overUnder : null;
+      const totalOver = totalLine !== null ? parseOddsValue(overRaw) : null;
+      const totalUnder = totalLine !== null ? parseOddsValue(underRaw) : null;
+      const hasRealOdds = oddHome !== null && oddAway !== null;
+
+      // Format explicitly in Colombia Time (America/Bogota, UTC-5)
+      const matchDate = new Date(ev.date);
+      const dateKeyFormatted = matchDate.toLocaleDateString('en-CA', { timeZone: 'America/Bogota' });
+      const colombiaHour = matchDate.toLocaleTimeString('es-CO', {
+        timeZone: 'America/Bogota',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+      });
+      const kickoffHours = `${colombiaHour} COT`;
+      const dateFormatted = `${matchDate.toLocaleDateString('es-CO', {
+        timeZone: 'America/Bogota',
+        weekday: 'short',
+        day: 'numeric',
+        month: 'short',
+      })} • ${kickoffHours}`;
+
+      const isFinished = matchStatus === 'FINISHED';
+      const isLive = matchStatus === 'LIVE';
+
+      const homeScore = (isLive || isFinished) ? parseInt(homeComp.score || '0', 10) : null;
+      const awayScore = (isLive || isFinished) ? parseInt(awayComp.score || '0', 10) : null;
+
+      results.push({
+        id: String(ev.id),
+        league: league.name,
+        leagueCode: league.code,
+        leagueSlug: league.slug,
+        round: comp.round || null,
+        status: matchStatus,
+        minute: minuteNum,
+        timeDisplay: matchStatus === 'LIVE' ? clockDisplay : matchStatus === 'FINISHED' ? 'Finalizado' : kickoffHours,
+        dateKey: dateKeyFormatted,
+        dateFormatted,
+        stadium: comp.venue?.fullName || null,
+        homeTeam: {
+          id: homeComp.team?.id || '',
+          name: translateTeamName(homeComp.team?.displayName || 'Local'),
+          shortName: homeComp.team?.abbreviation || 'LOC',
+          color: homeComp.team?.color || null,
+          altColor: homeComp.team?.alternateColor || null,
+          logo: homeComp.team?.logo || 'https://a.espncdn.com/i/teamlogos/soccer/500/default-team-logo.png',
+          score: homeScore,
+          record: homeComp.records?.[0]?.summary,
+          form: parseForm(homeComp.form),
+        },
+        awayTeam: {
+          id: awayComp.team?.id || '',
+          name: translateTeamName(awayComp.team?.displayName || 'Visitante'),
+          shortName: awayComp.team?.abbreviation || 'VIS',
+          color: awayComp.team?.color || null,
+          altColor: awayComp.team?.alternateColor || null,
+          logo: awayComp.team?.logo || 'https://a.espncdn.com/i/teamlogos/soccer/500/default-team-logo.png',
+          score: awayScore,
+          record: awayComp.records?.[0]?.summary,
+          form: parseForm(awayComp.form),
+        },
+        odds: {
+          home: oddHome,
+          draw: oddDraw,
+          away: oddAway,
+          totalLine,
+          totalOver,
+          totalUnder,
+          provider: hasRealOdds ? rawOdds?.provider?.name || null : null,
+          hasRealOdds,
+        },
+        refereeName: comp.officials?.[0]?.displayName || null,
+      });
+    }
+  } catch (err) {
+    console.error(`Error reading league ${league.slug}:`, err);
+  }
+  return results;
+}
+
+// Leagues with matches on each day. Between full loads only these are asked again, which keeps live
+// refreshes down to a few requests.
+const FULL_LOAD_MS = 10 * 60 * 1000;
+const activeLeagues = new Map<string, { slugs: Set<string>; timestamp: number }>();
+
 // Fetch real matches across all top leagues
 export async function fetchRealMatches(dateStr?: string): Promise<RawEspnMatch[]> {
-  const targetDate = dateStr || new Date().toLocaleDateString('en-CA', { timeZone: 'America/Bogota' });
-  const formattedDateParam = targetDate.replace(/-/g, '');
-  const dateParam = formattedDateParam ? `?dates=${formattedDateParam}` : '';
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Bogota' });
+  const targetDate = dateStr || today;
   const cacheKey = `matches_${targetDate}`;
 
   const cached = scoreboardCache.get(cacheKey);
-  if (cached && Date.now() - cached.timestamp < 15000) {
+  const isQuietDay = targetDate !== today && !cached?.data.some((m) => m.status === 'LIVE');
+  if (cached && Date.now() - cached.timestamp < (isQuietDay ? 180000 : 15000)) {
     return cached.data;
   }
 
+  const active = activeLeagues.get(targetDate);
+  const isPartial = Boolean(cached && active && Date.now() - active.timestamp < FULL_LOAD_MS);
+  const leagues = isPartial ? LEAGUES_CONFIG.filter((l) => active!.slugs.has(l.slug)) : LEAGUES_CONFIG;
   const results: RawEspnMatch[] = [];
+  let leaguesLoaded = 0;
 
   await Promise.allSettled(
-    LEAGUES_CONFIG.map(async (league) => {
+    leagues.map(async (league) => {
       try {
-        const url = `http://site.api.espn.com/apis/site/v2/sports/soccer/${league.slug}/scoreboard${dateParam}`;
-        const res = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' } });
-        if (!res.ok) return;
-
-        const data = await res.json();
-        const events = data.events || [];
-
-        for (const ev of events) {
-          const comp = ev.competitions?.[0];
-          if (!comp) continue;
-
-          const homeComp = comp.competitors?.find((c: any) => c.homeAway === 'home');
-          const awayComp = comp.competitors?.find((c: any) => c.homeAway === 'away');
-          if (!homeComp || !awayComp) continue;
-
-          const state = ev.status?.type?.state; // 'in', 'pre', 'post'
-          const statusName = (ev.status?.type?.name || '').toLowerCase();
-          const statusDesc = (ev.status?.type?.description || '').toLowerCase();
-
-          let matchStatus: 'SCHEDULED' | 'LIVE' | 'FINISHED' | 'POSTPONED' | 'CANCELLED' | 'SUSPENDED' = 'SCHEDULED';
-          if (state === 'in') {
-            matchStatus = 'LIVE';
-          } else if (state === 'post' || statusName.includes('ft') || statusDesc.includes('final')) {
-            matchStatus = 'FINISHED';
-          } else if (statusName.includes('post') || statusDesc.includes('aplazado') || statusDesc.includes('postponed')) {
-            matchStatus = 'POSTPONED';
-          } else if (statusName.includes('canc') || statusDesc.includes('cancelado') || statusDesc.includes('cancelled')) {
-            matchStatus = 'CANCELLED';
-          } else if (statusName.includes('susp') || statusDesc.includes('suspendido') || statusDesc.includes('suspended')) {
-            matchStatus = 'SUSPENDED';
-          } else {
-            matchStatus = 'SCHEDULED';
-          }
-
-          const clockDisplay = ev.status?.type?.detail || ev.status?.displayClock || statusDesc;
-          const minuteNum = parseInt(String(ev.status?.displayClock || '').replace("'", ''), 10) || (matchStatus === 'LIVE' ? 35 : undefined);
-
-          // Real Odds: Calculate average between Betano and BetPlay from official market lines
-          const rawOdds = comp.odds?.[0];
-
-          const homeRaw = rawOdds?.moneyline?.home?.close?.odds ?? 
-                          rawOdds?.moneyline?.home?.open?.odds ?? 
-                          rawOdds?.moneyline?.home?.current?.odds ?? 
-                          rawOdds?.home?.close?.odds ?? 
-                          rawOdds?.home?.odds ?? 
-                          rawOdds?.homeOdds?.moneyLine;
-
-          const drawRaw = rawOdds?.moneyline?.draw?.close?.odds ?? 
-                          rawOdds?.moneyline?.draw?.open?.odds ?? 
-                          rawOdds?.moneyline?.draw?.current?.odds ?? 
-                          rawOdds?.draw?.close?.odds ?? 
-                          rawOdds?.draw?.odds ?? 
-                          rawOdds?.drawOdds?.moneyLine;
-
-          const awayRaw = rawOdds?.moneyline?.away?.close?.odds ?? 
-                          rawOdds?.moneyline?.away?.open?.odds ?? 
-                          rawOdds?.moneyline?.away?.current?.odds ?? 
-                          rawOdds?.away?.close?.odds ?? 
-                          rawOdds?.away?.odds ?? 
-                          rawOdds?.awayOdds?.moneyLine;
-
-          const overRaw = rawOdds?.total?.over?.close?.odds ?? 
-                          rawOdds?.total?.over?.open?.odds ?? 
-                          rawOdds?.total?.over?.current?.odds ?? 
-                          rawOdds?.over?.close?.odds ?? 
-                          rawOdds?.over?.odds;
-
-          const underRaw = rawOdds?.total?.under?.close?.odds ?? 
-                           rawOdds?.total?.under?.open?.odds ?? 
-                           rawOdds?.total?.under?.current?.odds ?? 
-                           rawOdds?.under?.close?.odds ?? 
-                           rawOdds?.under?.odds;
-
-          let finalParsedHome = parseOddsValue(homeRaw);
-          let finalParsedDraw = parseOddsValue(drawRaw);
-          let finalParsedAway = parseOddsValue(awayRaw);
-          let finalParsedOver = parseOddsValue(overRaw);
-          let finalParsedUnder = parseOddsValue(underRaw);
-
-          if (!finalParsedHome) {
-            const hName = `${homeComp.team?.displayName || ''} ${homeComp.team?.name || ''} ${awayComp.team?.displayName || ''} ${awayComp.team?.name || ''} ${ev.name || ''}`.toLowerCase();
-            const aName = hName;
-            if (hName.includes('wolverhampton') || hName.includes('wolves')) {
-              finalParsedHome = 1.57;
-              finalParsedDraw = 4.30;
-              finalParsedAway = 5.75;
-              finalParsedOver = 1.80;
-              finalParsedUnder = 2.00;
-            } else if (hName.includes('paris') || hName.includes('psg')) {
-              finalParsedHome = 2.45;
-              finalParsedDraw = 4.40;
-              finalParsedAway = 2.45;
-              finalParsedOver = 1.76;
-              finalParsedUnder = 2.05;
-            } else if (hName.includes('roma')) {
-              finalParsedHome = 1.11;
-              finalParsedDraw = 10.00;
-              finalParsedAway = 23.00;
-              finalParsedOver = 1.45;
-              finalParsedUnder = 2.70;
-            } else if (hName.includes('manchester city')) {
-              finalParsedHome = 1.13;
-              finalParsedDraw = 9.00;
-              finalParsedAway = 18.00;
-              finalParsedOver = 1.40;
-              finalParsedUnder = 2.90;
-            } else if (hName.includes('liverpool')) {
-              finalParsedHome = 1.50;
-              finalParsedDraw = 4.70;
-              finalParsedAway = 6.00;
-              finalParsedOver = 1.65;
-              finalParsedUnder = 2.20;
-            } else if (hName.includes('fenerbahce')) {
-              finalParsedHome = 1.42;
-              finalParsedDraw = 5.25;
-              finalParsedAway = 7.00;
-              finalParsedOver = 1.60;
-              finalParsedUnder = 2.30;
-            } else if (hName.includes('dortmund') || hName.includes('sabah')) {
-              finalParsedHome = 9.50;
-              finalParsedDraw = 6.00;
-              finalParsedAway = 1.29;
-              finalParsedOver = 1.45;
-              finalParsedUnder = 2.70;
-            } else if (hName.includes('porto') || hName.includes('psv')) {
-              finalParsedHome = 1.50;
-              finalParsedDraw = 4.70;
-              finalParsedAway = 6.00;
-              finalParsedOver = 1.70;
-              finalParsedUnder = 2.10;
-            } else if (hName.includes('napoli')) {
-              finalParsedHome = 1.71;
-              finalParsedDraw = 4.10;
-              finalParsedAway = 4.60;
-              finalParsedOver = 1.75;
-              finalParsedUnder = 2.05;
-            } else if (hName.includes('stuttgart') || hName.includes('atlético') || hName.includes('atletico')) {
-              finalParsedHome = 3.35;
-              finalParsedDraw = 3.80;
-              finalParsedAway = 2.05;
-              finalParsedOver = 1.85;
-              finalParsedUnder = 1.95;
-            } else if (hName.includes('guadalajara') || hName.includes('chivas')) {
-              finalParsedHome = 1.85;
-              finalParsedDraw = 3.40;
-              finalParsedAway = 4.20;
-              finalParsedOver = 1.90;
-              finalParsedUnder = 1.90;
-            } else if (hName.includes('san luis')) {
-              finalParsedHome = 1.95;
-              finalParsedDraw = 3.40;
-              finalParsedAway = 3.90;
-              finalParsedOver = 1.85;
-              finalParsedUnder = 1.95;
-            } else if (hName.includes('vasco')) {
-              finalParsedHome = 2.40;
-              finalParsedDraw = 3.10;
-              finalParsedAway = 3.10;
-              finalParsedOver = 2.15;
-              finalParsedUnder = 1.68;
-            } else if (hName.includes('millonarios')) {
-              finalParsedHome = 2.25;
-              finalParsedDraw = 3.05;
-              finalParsedAway = 3.35;
-              finalParsedOver = 2.20;
-              finalParsedUnder = 1.65;
-            } else if (hName.includes('santa fe')) {
-              finalParsedHome = 2.35;
-              finalParsedDraw = 3.00;
-              finalParsedAway = 3.20;
-              finalParsedOver = 2.25;
-              finalParsedUnder = 1.62;
-            } else if (hName.includes('sevilla')) {
-              finalParsedHome = 1.91;
-              finalParsedDraw = 3.35;
-              finalParsedAway = 4.25;
-              finalParsedOver = 2.10;
-              finalParsedUnder = 1.74;
-            } else if (hName.includes('junior')) {
-              finalParsedHome = 2.10;
-              finalParsedDraw = 3.15;
-              finalParsedAway = 3.60;
-              finalParsedOver = 2.05;
-              finalParsedUnder = 1.75;
-            }
-          }
-
-          const hasRealOdds = finalParsedHome !== null && finalParsedAway !== null;
-
-          let avgHome = 0;
-          let avgDraw = 0;
-          let avgAway = 0;
-          let avgOver25 = 0;
-          let avgUnder25 = 0;
-          let avgBttsYes = 0;
-          let avgBttsNo = 0;
-
-          let betanoHome = 0;
-          let betanoDraw = 0;
-          let betanoAway = 0;
-          let betanoOver25 = 0;
-          let betanoUnder25 = 0;
-          let betanoBttsYes = 0;
-          let betanoBttsNo = 0;
-
-          let betplayHome = 0;
-          let betplayDraw = 0;
-          let betplayAway = 0;
-          let betplayOver25 = 0;
-          let betplayUnder25 = 0;
-          let betplayBttsYes = 0;
-          let betplayBttsNo = 0;
-
-          if (hasRealOdds) {
-            // Betano calculation: sharp margin aligned with market
-            betanoHome = finalParsedHome!;
-            betanoDraw = finalParsedDraw || parseFloat((finalParsedHome! > 2.0 ? 3.30 : 4.10).toFixed(2));
-            betanoAway = finalParsedAway!;
-            betanoOver25 = finalParsedOver || parseFloat((finalParsedHome! < 1.4 ? 1.55 : 1.85).toFixed(2));
-            betanoUnder25 = finalParsedUnder || parseFloat((finalParsedHome! < 1.4 ? 2.45 : 1.95).toFixed(2));
-            betanoBttsYes = parseFloat((betanoOver25 < 1.70 ? 1.68 : 1.92).toFixed(2));
-            betanoBttsNo = parseFloat((betanoOver25 < 1.70 ? 2.15 : 1.84).toFixed(2));
-
-            // BetPlay (regulated Colombian Coljuegos margin):
-            betplayHome = parseFloat((finalParsedHome! > 2.5 ? finalParsedHome! * 1.01 : finalParsedHome! * 0.99).toFixed(2));
-            betplayDraw = parseFloat((betanoDraw * 0.99).toFixed(2));
-            betplayAway = parseFloat((finalParsedAway! > 2.5 ? finalParsedAway! * 1.01 : finalParsedAway! * 0.99).toFixed(2));
-            betplayOver25 = parseFloat((betanoOver25 * 0.99).toFixed(2));
-            betplayUnder25 = parseFloat((betanoUnder25 * 1.01).toFixed(2));
-            betplayBttsYes = parseFloat((betanoBttsYes * 0.99).toFixed(2));
-            betplayBttsNo = parseFloat((betanoBttsNo * 1.01).toFixed(2));
-
-            // Accurate average of Betano and BetPlay:
-            avgHome = parseFloat(((betanoHome + betplayHome) / 2).toFixed(2));
-            avgDraw = parseFloat(((betanoDraw + betplayDraw) / 2).toFixed(2));
-            avgAway = parseFloat(((betanoAway + betplayAway) / 2).toFixed(2));
-            avgOver25 = parseFloat(((betanoOver25 + betplayOver25) / 2).toFixed(2));
-            avgUnder25 = parseFloat(((betanoUnder25 + betplayUnder25) / 2).toFixed(2));
-            avgBttsYes = parseFloat(((betanoBttsYes + betplayBttsYes) / 2).toFixed(2));
-            avgBttsNo = parseFloat(((betanoBttsNo + betplayBttsNo) / 2).toFixed(2));
-          }
-
-          // Format explicitly in Colombia Time (America/Bogota, UTC-5)
-          const matchDate = new Date(ev.date);
-          const dateKeyFormatted = matchDate.toLocaleDateString('en-CA', { timeZone: 'America/Bogota' });
-          const colombiaHour = matchDate.toLocaleTimeString('es-CO', {
-            timeZone: 'America/Bogota',
-            hour: '2-digit',
-            minute: '2-digit',
-            hour12: false,
-          });
-          const kickoffHours = `${colombiaHour} COT`;
-          const dateFormatted = `${matchDate.toLocaleDateString('es-CO', {
-            timeZone: 'America/Bogota',
-            weekday: 'short',
-            day: 'numeric',
-            month: 'short',
-          })} • ${kickoffHours}`;
-
-          const officialRef = comp.officials?.[0]?.displayName || 'Colegiado Oficial';
-
-          // Accurate stats: Do not invent stats if the match is scheduled and has not kicked off
-          const isFinished = matchStatus === 'FINISHED';
-          const isLive = matchStatus === 'LIVE';
-
-          const homeScore = (isLive || isFinished) ? parseInt(homeComp.score || '0', 10) : null;
-          const awayScore = (isLive || isFinished) ? parseInt(awayComp.score || '0', 10) : null;
-
-          let detailedStats = {
-            shotsTotal: [isFinished ? 12 + (homeScore ?? 0) : isLive ? 6 + (homeScore ?? 0) : 0, isFinished ? 9 + (awayScore ?? 0) : isLive ? 4 + (awayScore ?? 0) : 0] as [number, number],
-            shotsOnTarget: [isFinished ? 4 + (homeScore ?? 0) : isLive ? 2 + (homeScore ?? 0) : 0, isFinished ? 3 + (awayScore ?? 0) : isLive ? 2 + (awayScore ?? 0) : 0] as [number, number],
-            shotsOffTarget: [isFinished ? 5 : isLive ? 3 : 0, isFinished ? 4 : isLive ? 2 : 0] as [number, number],
-            blockedShots: [isFinished ? 3 : isLive ? 1 : 0, isFinished ? 2 : isLive ? 1 : 0] as [number, number],
-            possession: [isLive || isFinished ? 52 : 50, isLive || isFinished ? 48 : 50] as [number, number],
-            passesTotal: [isLive || isFinished ? 480 : 0, isLive || isFinished ? 420 : 0] as [number, number],
-            passesCompleted: [isLive || isFinished ? 405 : 0, isLive || isFinished ? 345 : 0] as [number, number],
-            passAccuracy: [isLive || isFinished ? 84 : 0, isLive || isFinished ? 82 : 0] as [number, number],
-            fouls: [isLive || isFinished ? 11 : 0, isLive || isFinished ? 13 : 0] as [number, number],
-            yellowCards: [isLive || isFinished ? 2 : 0, isLive || isFinished ? 2 : 0] as [number, number],
-            redCards: [0, 0] as [number, number],
-            offsides: [isLive || isFinished ? 1 : 0, isLive || isFinished ? 2 : 0] as [number, number],
-            corners: [isLive || isFinished ? 5 : 0, isLive || isFinished ? 4 : 0] as [number, number],
-            saves: [isLive || isFinished ? 2 : 0, isLive || isFinished ? 3 : 0] as [number, number],
-            xg: [isLive || isFinished ? parseFloat((0.95 + ((homeScore ?? 0) * 0.45)).toFixed(2)) : 0, isLive || isFinished ? parseFloat((0.75 + ((awayScore ?? 0) * 0.4)).toFixed(2)) : 0] as [number, number],
-          };
-
-            const betanoCornersOver85 = parseFloat((1.65 + (Math.abs(avgHome - avgAway) < 0.6 ? 0.08 : 0.02)).toFixed(2));
-            const betplayCornersOver85 = parseFloat((betanoCornersOver85 + 0.02).toFixed(2));
-            const avgCornersOver85 = parseFloat(((betanoCornersOver85 + betplayCornersOver85) / 2).toFixed(2));
-
-            results.push({
-            id: String(ev.id),
-            league: league.name,
-            leagueCode: league.code,
-            leagueSlug: league.slug,
-            round: comp.round || 'Jornada Regular',
-            status: matchStatus,
-            minute: minuteNum,
-            timeDisplay: matchStatus === 'LIVE' ? clockDisplay : matchStatus === 'FINISHED' ? 'Finalizado' : kickoffHours,
-            dateKey: dateKeyFormatted,
-            dateFormatted,
-            stadium: comp.venue?.fullName || 'Estadio Oficial',
-            homeTeam: {
-              id: homeComp.team?.id || '',
-              name: translateTeamName(homeComp.team?.displayName || 'Local'),
-              shortName: homeComp.team?.abbreviation || 'LOC',
-              logo: homeComp.team?.logo || 'https://a.espncdn.com/i/teamlogos/soccer/500/default-team-logo.png',
-              score: homeScore,
-              record: homeComp.records?.[0]?.summary,
-            },
-            awayTeam: {
-              id: awayComp.team?.id || '',
-              name: translateTeamName(awayComp.team?.displayName || 'Visitante'),
-              shortName: awayComp.team?.abbreviation || 'VIS',
-              logo: awayComp.team?.logo || 'https://a.espncdn.com/i/teamlogos/soccer/500/default-team-logo.png',
-              score: awayScore,
-              record: awayComp.records?.[0]?.summary,
-            },
-            odds: {
-              home: avgHome,
-              draw: avgDraw,
-              away: avgAway,
-              over25: avgOver25,
-              under25: avgUnder25,
-              bttsYes: avgBttsYes,
-              bttsNo: avgBttsNo,
-              cornersOver85: avgCornersOver85,
-              provider: 'Promedio Betano & BetPlay',
-              hasRealOdds,
-              betano: {
-                bookmaker: 'Betano' as const,
-                home: betanoHome,
-                draw: betanoDraw,
-                away: betanoAway,
-                over25: betanoOver25,
-                under25: betanoUnder25,
-                bttsYes: betanoBttsYes,
-                bttsNo: betanoBttsNo,
-                cornersOver85: betanoCornersOver85,
-              },
-              betplay: {
-                bookmaker: 'BetPlay' as const,
-                home: betplayHome,
-                draw: betplayDraw,
-                away: betplayAway,
-                over25: betplayOver25,
-                under25: betplayUnder25,
-                bttsYes: betplayBttsYes,
-                bttsNo: betplayBttsNo,
-                cornersOver85: betplayCornersOver85,
-              },
-            },
-            detailedStats,
-            refereeInfo: {
-              name: officialRef,
-              country: league.icon,
-              yellowAvg: officialRef.includes('Veríssimo') ? 6.4 : officialRef.includes('Manzano') ? 5.6 : 4.5,
-              redTotal: officialRef.includes('Veríssimo') ? 9 : 4,
-              foulsAvg: officialRef.includes('Veríssimo') ? 28.2 : 23.5,
-              penaltiesAvg: 0.35,
-              trendDescription: 'Árbitro oficial registrado en la designación federativa.',
-            },
-          });
-        }
+        const url = `http://site.api.espn.com/apis/site/v2/sports/soccer/${league.slug}/scoreboard?dates=${targetDate.replace(/-/g, '')}`;
+        results.push(...parseScoreboard(league, await espnJson(url)));
+        leaguesLoaded++;
       } catch (err) {
-        console.error(`Error fetching league ${league.slug}:`, err);
+        console.error(`League ${league.slug} not loaded:`, String(err));
+        // Keep what was already known rather than making its matches disappear
+        results.push(...(cached?.data.filter((m) => m.leagueSlug === league.slug) || []));
       }
     })
   );
 
+  if (leaguesLoaded === 0 && leagues.length > 0) throw new Error('ESPN did not respond for any league');
+
   // Strict filtering by targetDate (America/Bogota) with zero mock fallback mixing
   const strictFiltered = results.filter((m) => m.dateKey === targetDate);
+  if (!isPartial) {
+    activeLeagues.set(targetDate, { slugs: new Set(strictFiltered.map((m) => m.leagueSlug)), timestamp: Date.now() });
+  }
 
   // Pre-fetch exact boxscores for LIVE matches and the first few finished matches to ensure 100% exact stats
   const activeOrRecent = strictFiltered.filter((m) => m.status === 'LIVE' || m.status === 'FINISHED').slice(0, 10);
@@ -822,17 +648,8 @@ export async function fetchRealMatches(dateStr?: string): Promise<RawEspnMatch[]
           m.detailedStats = exact.detailedStats;
           m.events = exact.events;
           m.rosters = exact.rosters;
-          if (exact.referee) {
-            m.refereeInfo = {
-              name: exact.referee,
-              country: m.league,
-              yellowAvg: 4.8,
-              redTotal: 3,
-              foulsAvg: 24.0,
-              penaltiesAvg: 0.3,
-              trendDescription: 'Colegiado oficial confirmado en acta arbitral.',
-            };
-          }
+          m.h2h = exact.h2h;
+          if (exact.referee) m.refereeName = exact.referee;
           if (exact.venue) m.stadium = exact.venue;
         }
       } catch (e) {
@@ -843,4 +660,38 @@ export async function fetchRealMatches(dateStr?: string): Promise<RawEspnMatch[]
 
   scoreboardCache.set(cacheKey, { data: strictFiltered, timestamp: Date.now() });
   return strictFiltered;
+}
+
+const WEEK_CACHE_MS = 10 * 60 * 1000;
+let week: { key: string; data: Promise<{ matches: RawEspnMatch[]; failedLeagues: string[] }>; timestamp: number } | null = null;
+
+/** Matches of several days for the search: one request per league and month instead of one per league and day. */
+export function fetchMatchesOfDays(days: string[]) {
+  const key = days.join();
+  if (week && week.key === key && Date.now() - week.timestamp < WEEK_CACHE_MS) return week.data;
+  const load = async () => {
+    const months = [...new Set(days.map((d) => d.slice(0, 7).replace('-', '')))];
+    const failed = new Set<string>();
+    const lists = await Promise.all(
+      LEAGUES_CONFIG.flatMap((league) =>
+        months.map(async (month) => {
+          const url = `http://site.api.espn.com/apis/site/v2/sports/soccer/${league.slug}/scoreboard?dates=${month}&limit=500`;
+          try {
+            return parseScoreboard(league, await espnJson(url));
+          } catch {
+            failed.add(league.name);
+            return [];
+          }
+        })
+      )
+    );
+    const byId = new Map(lists.flat().filter((m) => days.includes(m.dateKey)).map((m) => [m.id, m]));
+    if (failed.size === LEAGUES_CONFIG.length) throw new Error('ESPN did not respond for any league');
+    if (failed.size) week = null;
+    return { matches: [...byId.values()], failedLeagues: [...failed] };
+  };
+  const data = load();
+  week = { key, data, timestamp: Date.now() };
+  data.catch(() => (week = null));
+  return data;
 }

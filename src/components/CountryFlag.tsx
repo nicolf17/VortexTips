@@ -1,4 +1,5 @@
 import React from 'react';
+import { getLeagueMeta } from '../utils/leagueUtils';
 
 interface CountryFlagProps {
   country?: string;
@@ -6,6 +7,34 @@ interface CountryFlagProps {
   icon?: string;
   className?: string;
 }
+
+// Windows has no flag emoji (it shows letters), so the other countries use ESPN's flag images
+const FLAG_IMAGES: Record<string, string> = {
+  'arabia saudita': 'ksa',
+  australia: 'aus',
+  austria: 'aut',
+  bélgica: 'bel',
+  chile: 'chi',
+  'corea del sur': 'kor',
+  dinamarca: 'den',
+  ecuador: 'ecu',
+  egipto: 'egy',
+  escocia: 'sco',
+  'estados unidos': 'usa',
+  grecia: 'gre',
+  japón: 'jpn',
+  noruega: 'nor',
+  paraguay: 'par',
+  'países bajos': 'ned',
+  perú: 'per',
+  polonia: 'pol',
+  portugal: 'por',
+  suecia: 'swe',
+  suiza: 'sui',
+  turquía: 'tur',
+  uruguay: 'uru',
+};
+const FLAG_EMOJI = /[\u{1F1E6}-\u{1F1FF}\u{1F3F4}]/u;
 
 /**
  * High-fidelity, crisp SVG Country Flag renderer.
@@ -19,7 +48,7 @@ export const CountryFlag: React.FC<CountryFlagProps> = ({
   className = 'w-5 h-3.5',
 }) => {
   const code = (leagueCode || '').toUpperCase().trim();
-  const cName = (country || '').toLowerCase().trim();
+  const cName = (country || (code ? getLeagueMeta('', code).country : '')).toLowerCase().trim();
 
   // England / Premier League
   if (code === 'EPL' || cName.includes('inglaterra') || cName.includes('england')) {
@@ -205,10 +234,21 @@ export const CountryFlag: React.FC<CountryFlagProps> = ({
     );
   }
 
+  if (FLAG_IMAGES[cName]) {
+    return (
+      <img
+        src={`https://a.espncdn.com/i/teamlogos/countries/500/${FLAG_IMAGES[cName]}.png`}
+        alt=""
+        title={country || undefined}
+        className={`${className} object-contain shrink-0`}
+      />
+    );
+  }
+
   // Default fallback: display the unicode icon or soccer ball
   return (
     <span className="text-sm shrink-0 inline-flex items-center justify-center">
-      {icon || '⚽'}
+      {!icon || FLAG_EMOJI.test(icon) ? '⚽' : icon}
     </span>
   );
 };

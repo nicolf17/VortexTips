@@ -6,7 +6,7 @@ import {
   Check,
   Star,
 } from 'lucide-react';
-import { COMPETITIONS_SIDEBAR } from '../data/mockMatches';
+import { COMPETITIONS_SIDEBAR } from '../data/competitions';
 import { CountryFlag } from './CountryFlag';
 
 interface CompetitionsModalProps {
@@ -36,7 +36,7 @@ const CATEGORIES: LeagueCategory[] = [
   { id: 'all', label: 'Todas las ligas', icon: '🌐' },
   { id: 'today', label: 'Con Partidos Hoy', icon: '⚡' },
   { id: 'top', label: 'Top Élite', icon: '🏆' },
-  { id: 'europe', label: 'Europa', icon: '🇪🇺' },
+  { id: 'europe', label: 'Europa', icon: '🌍' },
   { id: 'america', label: 'América Latina', icon: '🌎' },
 ];
 
@@ -60,8 +60,6 @@ export const CompetitionsModal: React.FC<CompetitionsModalProps> = ({
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [activeCategory, setActiveCategory] = useState<string>('all');
-
-  if (!isOpen) return null;
 
   // Filtered competitions list
   const filteredCompetitions = useMemo(() => {
@@ -96,6 +94,8 @@ export const CompetitionsModal: React.FC<CompetitionsModalProps> = ({
       return true;
     });
   }, [searchQuery, activeCategory, countsByLeague, liveMatchesCount, totalMatchesCount, favoriteLeagues]);
+
+  if (!isOpen) return null;
 
   const handleSelect = (leagueId: string) => {
     onSelectLeague(leagueId);
@@ -184,7 +184,7 @@ export const CompetitionsModal: React.FC<CompetitionsModalProps> = ({
                   <span className={isFavCat && favCount > 0 ? 'text-amber-400' : ''}>{cat.icon}</span>
                   <span>{cat.label}</span>
                   {isFavCat && (
-                    <span className="text-[10px] font-mono bg-slate-850 px-1.5 py-0.2 rounded text-slate-300">
+                    <span className="text-[11px] font-mono bg-slate-850 px-1.5 py-0.2 rounded text-slate-300">
                       {favCount}
                     </span>
                   )}

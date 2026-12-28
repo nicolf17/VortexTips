@@ -1,43 +1,49 @@
+import type { NbaSelection } from './nba';
+
+// Rule for this file: null / undefined means the source did not publish the value.
+// The UI shows "No disponible" for it. Never fill it with an estimate.
+export type StatPair = [number | null, number | null];
+
 export interface TeamStats {
-  xG: number;
-  xGA: number;
-  possession: number;
-  shotsOnTarget: number;
-  cornersAvg: number;
-  cleanSheets: number;
-  goalsScoredAvg: number;
-  goalsConcededAvg: number;
-  form: ('W' | 'D' | 'L')[];
-  tacticalStyle: string;
+  form: ('W' | 'D' | 'L')[]; // most recent first
+  xG?: number;
+  xGA?: number;
+  possession?: number;
+  shotsOnTarget?: number;
+  cornersAvg?: number;
+  cleanSheets?: number;
+  goalsScoredAvg?: number;
+  goalsConcededAvg?: number;
+  tacticalStyle?: string;
 }
 
 export interface DetailedMatchStats {
-  shotsTotal: [number, number];
-  shotsOnTarget: [number, number];
-  shotsOffTarget: [number, number];
-  blockedShots: [number, number];
-  possession: [number, number]; // in percentage e.g. [58, 42]
-  passesTotal: [number, number];
-  passesCompleted: [number, number];
-  passAccuracy: [number, number]; // percentage e.g. [87, 81]
-  fouls: [number, number];
-  yellowCards: [number, number];
-  redCards: [number, number];
-  offsides: [number, number];
-  corners: [number, number];
-  saves: [number, number];
-  xg: [number, number];
+  shotsTotal: StatPair;
+  shotsOnTarget: StatPair;
+  shotsOffTarget: StatPair;
+  blockedShots: StatPair;
+  possession: StatPair; // percentage
+  passesTotal: StatPair;
+  passesCompleted: StatPair;
+  passAccuracy: StatPair; // percentage
+  fouls: StatPair;
+  yellowCards: StatPair;
+  redCards: StatPair;
+  offsides: StatPair;
+  corners: StatPair;
+  saves: StatPair;
+  xg: StatPair;
 }
 
 export interface RefereeInfo {
   name: string;
-  country: string;
-  matchesCount: number;
-  yellowAvg: number; // e.g. 5.4 amarillas/partido
-  redTotal: number;
-  foulsAvg: number;  // e.g. 24.2 faltas/partido
-  penaltiesAvg: number; // e.g. 0.38 penaltis/partido
-  trendDescription: string;
+  country: string | null;
+  matchesCount: number | null;
+  yellowAvg: number | null;
+  redTotal: number | null;
+  foulsAvg: number | null;
+  penaltiesAvg: number | null;
+  trendDescription: string | null;
 }
 
 export interface DataIntegrity {
@@ -61,16 +67,20 @@ export interface BookmakerOddDetail {
 }
 
 export interface MatchOdds {
-  home: number;
-  draw: number;
-  away: number;
-  over25: number;
-  under25: number;
-  bttsYes: number;
-  bttsNo: number;
-  cornersOver85?: number;
-  cornersOver95?: number;
-  provider?: string;
+  home: number | null;
+  draw: number | null;
+  away: number | null;
+  over25: number | null; // only when the published goal line is exactly 2.5
+  under25: number | null;
+  bttsYes: number | null;
+  bttsNo: number | null;
+  cornersOver85?: number | null;
+  cornersOver95?: number | null;
+  corners?: CornerLine[];
+  totalLine?: number | null; // goal line actually published by the bookmaker
+  totalOver?: number | null;
+  totalUnder?: number | null;
+  provider?: string | null;
   hasRealOdds?: boolean;
   betano?: BookmakerOddDetail;
   betplay?: BookmakerOddDetail;
@@ -128,33 +138,39 @@ export interface Match {
   kickoffTime: string;
   dateKey: string;
   dateFormatted: string;
-  stadium: string;
+  stadium: string | null;
   refereeInfo?: RefereeInfo;
-  dataIntegrity: DataIntegrity;
+  dataIntegrity?: DataIntegrity;
   
   homeTeam: {
+    id?: string;
     name: string;
     shortName: string;
     logo: string;
-    rank: number;
+    color?: string | null;
+    altColor?: string | null;
+    rank?: number;
     stats: TeamStats;
   };
   
   awayTeam: {
+    id?: string;
     name: string;
     shortName: string;
     logo: string;
-    rank: number;
+    color?: string | null;
+    altColor?: string | null;
+    rank?: number;
     stats: TeamStats;
   };
 
   odds: MatchOdds;
-  probabilities: ModelProbabilities;
-  valueBet: ValueBet;
-  detailedStats: DetailedMatchStats;
+  probabilities?: ModelProbabilities;
+  valueBet?: ValueBet;
+  detailedStats?: DetailedMatchStats;
   
-  tacticalPreview: string;
-  keyAbsences: {
+  tacticalPreview?: string;
+  keyAbsences?: {
     home: string[];
     away: string[];
   };
@@ -242,4 +258,355 @@ export interface FilterState {
   onlyHighConfidence: boolean;
   selectedDate: string; // e.g. '19 Oct'
   searchQuery: string;
+}
+
+// --- Verified match dossier (server/dossierService.ts) ---
+// Values that the sources did not publish are null, never estimated.
+
+export type ValidationStatus = 'VERIFICADO' | 'VERIFICADO PARCIALMENTE' | 'NO DISPONIBLE';
+
+export interface SourceMeta {
+  source: string;
+  resourceId?: string;
+  fetchedAt: string;
+  dataDate?: string;
+  status: ValidationStatus;
+  note?: string;
+}
+
+export interface VerifiedRefereeInfo {
+  name: string;
+  country?: string;
+  league?: string;
+  state: 'VERIFIED' | 'PENDING_DESIGNATION' | 'NOT_ACCESSIBLE';
+  matchesCount: number | null;
+  yellowAvg: number | null;
+  redTotal: number | null;
+  foulsAvg: number | null;
+  penaltiesAvg: number | null;
+  trendDescription: string;
+  sourceMeta: SourceMeta;
+}
+
+export interface VerifiedHistoricalMatch {
+  eventId: string;
+  date: string;
+  dateFormatted: string;
+  competition: string;
+  season: string;
+  isOfficial: boolean;
+  homeTeamId: string;
+  homeTeamName: string;
+  awayTeamId: string;
+  awayTeamName: string;
+  homeScore: number;
+  awayScore: number;
+  outcomeForTeam?: 'W' | 'D' | 'L';
+  source: string;
+}
+
+export interface SampleAggregateMetrics {
+  sampleSize: number;
+  wins: number;
+  draws: number;
+  losses: number;
+  goalsForAvg: number | null;
+  goalsAgainstAvg: number | null;
+  over25Count: number;
+  bttsCount: number;
+  cleanSheets: number;
+}
+
+export interface VerifiedAbsenceItem {
+  playerName: string;
+  type: 'injury' | 'suspension' | 'internationalDuty' | 'doubtful' | 'other';
+  reasonLabel: string;
+  expectedReturn?: string;
+  source: string;
+}
+
+export interface VerifiedTeamSummary {
+  teamId: string;
+  teamName: string;
+  standings: {
+    rank: number;
+    played: number;
+    wins: number;
+    draws: number;
+    losses: number;
+    goalsFor: number;
+    goalsAgainst: number;
+    points: number;
+    groupName?: string;
+    sourceMeta: SourceMeta;
+  } | null;
+  last5Overall: VerifiedHistoricalMatch[];
+  last5Home: VerifiedHistoricalMatch[];
+  last5Away: VerifiedHistoricalMatch[];
+  restDays: number | null;
+  overallMetrics: SampleAggregateMetrics;
+  splitMetrics: SampleAggregateMetrics & { split: 'home' | 'away' };
+  absences: {
+    status: ValidationStatus;
+    note: string;
+    items: VerifiedAbsenceItem[];
+    sourceMeta: SourceMeta;
+  };
+  sourceMeta: SourceMeta;
+}
+
+// Partial: FotMob may supply xG when ESPN supplied no other stats.
+export type VerifiedMatchStats = Partial<DetailedMatchStats> & { source?: string };
+
+export type VerifiedRecommendedPick =
+  | { available: false; abstainReason: string }
+  | {
+      available: true;
+      market: string;
+      marketCategory: string;
+      selection: string;
+      bookmakerOdd: number;
+      fairOdd: number;
+      expectedValue: number;
+      impliedProb: number;
+      rationale: string;
+      contextTag: string;
+      confidenceLabel: string;
+    };
+
+export interface VerifiedMatchDossier {
+  identity: {
+    eventId: string;
+    leagueSlug: string;
+    leagueName: string;
+    leagueCode: string;
+    season: string;
+    kickoffUtc: string;
+    kickoffCot: string;
+    homeTeamId: string;
+    homeTeamName: string;
+    awayTeamId: string;
+    awayTeamName: string;
+    venue?: string;
+    status: Match['status'];
+    verified: boolean;
+    fotmobMatchId?: string;
+    sourceMeta: SourceMeta;
+  };
+  referee: VerifiedRefereeInfo;
+  home: VerifiedTeamSummary;
+  away: VerifiedTeamSummary;
+  h2h: {
+    status: ValidationStatus;
+    note: string;
+    matches: VerifiedHistoricalMatch[];
+    officialCount: number;
+    friendlyCount: number;
+    sourceMeta: SourceMeta;
+  };
+  officialMatchStats: {
+    status: ValidationStatus;
+    sourceMeta: SourceMeta;
+    stats: VerifiedMatchStats | null;
+    hasXg: boolean;
+    events: NonNullable<Match['events']>;
+    rosters?: NonNullable<Match['rosters']> & { confirmed?: boolean };
+    lineupConfirmed: boolean;
+  };
+  modelEstimates: {
+    isOfficial: false;
+    disclaimer: string;
+    sampleAdequate: boolean;
+    sampleNote: string;
+    homeWinProb: number | null;
+    drawProb: number | null;
+    awayWinProb: number | null;
+    over25Prob: number | null;
+    bttsProb: number | null;
+    expectedGoalsHome: number | null;
+    expectedGoalsAway: number | null;
+    recommendedPick: VerifiedRecommendedPick;
+  };
+}
+
+// --- Extra bookmaker markets (server/marketsService.ts) ---
+export interface PlayerOdd {
+  name: string;
+  odd: number;
+}
+
+export interface CornerLine {
+  line: number;
+  over: number;
+  under: number;
+}
+
+export interface BasicMarkets {
+  btts: { yes: number; no: number } | null;
+  corners: CornerLine[];
+}
+
+export interface MatchMarkets extends BasicMarkets {
+  provider: string;
+  lastUpdated: string | null;
+  doubleChance: { homeOrDraw: number; awayOrDraw: number; homeOrAway: number } | null;
+  scorers: PlayerOdd[];
+  cards: PlayerOdd[];
+}
+
+export interface StandingsRow {
+  team: string;
+  rank: number | null;
+  played: number | null;
+  wins: number | null;
+  draws: number | null;
+  losses: number | null;
+  goalsFor: number | null;
+  goalsAgainst: number | null;
+  points: number | null;
+}
+
+export interface StandingsGroup {
+  name: string;
+  rows: StandingsRow[];
+}
+
+// --- Match history and trends (server/historyService.ts, src/utils/trends.ts) ---
+export type TeamMetric = 'goals' | 'shots' | 'shotsOnTarget' | 'corners' | 'cards' | 'fouls';
+export type PlayerMetric = 'shots' | 'shotsOnTarget' | 'goals' | 'assists' | 'cards' | 'fouls' | 'foulsSuffered';
+export type TeamCounts = Record<TeamMetric, number | null>;
+
+export interface PlayerGame {
+  id: string;
+  name: string;
+  starter: boolean;
+  stats: Record<PlayerMetric, number | null>;
+}
+
+export interface RecordTeam {
+  id: string;
+  name: string;
+  shortName: string;
+  stats: TeamCounts;
+  players: PlayerGame[]; // only those who played
+}
+
+/** A finished match, reduced to what the charts and the picks need. */
+export interface MatchRecord {
+  id: string;
+  date: string;
+  leagueSlug: string;
+  /** Extra time or penalties: the numbers do not match what bookmakers settle at 90 minutes. */
+  beyond90: boolean;
+  referee: string | null;
+  home: RecordTeam;
+  away: RecordTeam;
+}
+
+/** The same match seen from one of its teams. */
+export interface HistoryGame {
+  id: string;
+  date: string;
+  leagueSlug: string;
+  opponentId: string;
+  opponent: string;
+  opponentShort: string;
+  isHome: boolean;
+  own: TeamCounts;
+  against: TeamCounts;
+  players: PlayerGame[];
+  /** Older than the recent matches; only here for the head to head filter. */
+  h2hOnly: boolean;
+}
+
+export type TrendScope = 'match' | 'home' | 'away';
+
+export interface PlayerLineOdd {
+  playerId: string;
+  metric: PlayerMetric;
+  line: number;
+  odd: number;
+}
+
+export interface TrendOdds {
+  btts: { yes: number; no: number } | null;
+  goals: Record<TrendScope, CornerLine[]>;
+  corners: Record<TrendScope, CornerLine[]>;
+  players: PlayerLineOdd[];
+}
+
+export interface MatchTrends {
+  home: HistoryGame[];
+  away: HistoryGame[];
+  odds: TrendOdds | null;
+}
+
+export type PickSelection =
+  | { kind: 'total'; metric: TeamMetric; scope: TrendScope; side: 'over' | 'under'; line: number }
+  | { kind: 'btts'; side: 'yes' | 'no' }
+  | { kind: 'player'; metric: PlayerMetric; playerId: string; playerName: string; line: number };
+
+export interface TrendCandidate {
+  id: string;
+  selection: PickSelection;
+  label: string;
+  hits: number;
+  games: number;
+  parts: { label: string; hits: number; games: number; /** Newest first. */ values?: number[] }[];
+  average: number;
+  odd: number | null;
+  /** How far the record is above what the odd needs, pulled towards the odd because samples are small. */
+  score: number | null;
+}
+
+export interface AiPick {
+  candidate: TrendCandidate;
+  reason: string;
+  risk: string;
+}
+
+export interface MatchPicksResponse {
+  picks: AiPick[];
+  isGeneratedByAI: boolean;
+  warning?: string;
+}
+
+export type PickStatus = 'PENDING' | 'WON' | 'LOST' | 'VOID';
+
+export interface SavedPick {
+  id: string;
+  matchId: string;
+  leagueSlug: string;
+  homeName: string;
+  awayName: string;
+  dateKey: string;
+  kickoffTime: string;
+  selection: PickSelection | NbaSelection;
+  label: string;
+  hits: number;
+  games: number;
+  odd: number | null;
+  stake: number | null;
+  source: 'manual' | 'ia';
+  status: PickStatus;
+  note?: string;
+}
+
+export interface RefereeStats {
+  name: string;
+  matches: number;
+  yellowAvg: number | null;
+  foulsAvg: number | null;
+}
+
+export interface LeagueReferees {
+  matches: number;
+  from: string | null;
+  to: string | null;
+  yellowAvg: number | null;
+  foulsAvg: number | null;
+  referees: RefereeStats[];
+  /** Dates of the matches behind the referee table; ESPN does not name the referee in all of them. */
+  refereesFrom: string | null;
+  refereesTo: string | null;
 }
