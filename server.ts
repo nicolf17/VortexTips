@@ -582,6 +582,9 @@ async function setupServer() {
   });
 }
 
-setupServer().catch((err) => {
+export default app;
+
+// On Vercel the app runs as a function (api/index.js) and the CDN serves dist
+if (!process.env.VERCEL) setupServer().catch((err) => {
   console.error('Failed to start server:', err);
 });
