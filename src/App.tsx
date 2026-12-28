@@ -389,7 +389,6 @@ export default function App() {
       <Header
         activeModule={activeModule}
         onChangeModule={handleModuleChange}
-        onOpenCompetitions={() => setIsCompetitionsModalOpen(true)}
         onOpenSearch={() => handleModuleChange('buscador')}
         onRefreshData={() => loadMatches(selectedDate)}
         isRefreshing={isLoadingMatches}
@@ -435,6 +434,7 @@ export default function App() {
               selectedDate={selectedDate}
               onOpenMatch={(m) => setSelectedMatchForModal(m)}
               matches={matches}
+              store={picks}
             />
 
             {/* Interactive Filters & Controls Bar */}
@@ -703,7 +703,6 @@ export default function App() {
         activeModule={activeModule}
         setActiveModule={handleModuleChange}
         liveCount={counts.live}
-        onOpenCompetitionsModal={() => setIsCompetitionsModalOpen(true)}
       />
     </div>
   );

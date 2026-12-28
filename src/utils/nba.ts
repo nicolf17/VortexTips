@@ -4,7 +4,7 @@ import type {
   Verdict, VerdictOption,
 } from '../types/nba';
 import type { PickStatus } from '../types/football';
-import { average, isWorthShowing, MAX_ODD, MIN_ODD, neededPercent, percent, pooledValues, recent, scoreOf, tally } from './trends';
+import { average, estimateChance, isWorthShowing, MAX_ODD, MIN_ODD, neededPercent, percent, pooledValues, recent, scoreOf, tally } from './trends';
 
 export const NBA_TEAM_METRICS: { id: NbaMetric; label: string }[] = [
   { id: 'points', label: 'Puntos' },
@@ -311,17 +311,7 @@ export function buildProps(data: NbaGameData): NbaCandidate[] {
     .map(({ playerId, playerName, values, isDoubtful, otherOdd, ...c }) => c);
 }
 
-// The best of hundreds of markets is often just a lucky streak, so the odd weighs as much as 20 games
-const ODD_WEIGHT = 20;
-// Markets with a single side hide the bookmaker's margin; this is on the high side so they are not favoured
-const HIDDEN_MARGIN = 1.08;
 const MIN_DAY_GAMES = 8;
-
-/** Chance of coming in: the record, pulled towards what the odd says once the bookmaker's margin is removed. */
-export function estimateChance(t: { hits: number; games: number }, odd: number, otherOdd: number | null): number {
-  const fair = 1 / odd / (otherOdd ? 1 / odd + 1 / otherOdd : HIDDEN_MARGIN);
-  return (t.hits + ODD_WEIGHT * fair) / (t.games + ODD_WEIGHT);
-}
 
 /**
  * Best market of a game by expected value and by chance; only those with a positive expected value.

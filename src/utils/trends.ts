@@ -1,6 +1,6 @@
 // Shared by the server and the browser: everything here is counted from finished matches.
 import type {
-  CornerLine, HistoryGame, MatchOdds, MatchRecord, MatchTrends, PickSelection, PickStatus, PlayerMetric, TeamMetric,
+  CornerLine, DayPick, HistoryGame, MatchOdds, MatchRecord, MatchTrends, PickSelection, PickStatus, PlayerMetric, TeamMetric,
   TeamCounts, TrendCandidate, TrendOdds, TrendScope,
 } from '../types/football';
 
@@ -112,14 +112,16 @@ export const scoreOf = (t: Tally, odd: number): number => (t.hits + PRIOR / odd)
 
 /** Every market with a clear record, best first. Those with a published odd come before the rest. */
 export function buildCandidates(
-  trends: MatchTrends, matchOdds: Pick<MatchOdds, 'totalLine' | 'totalOver' | 'totalUnder'>, homeName: string, awayName: string
+  trends: MatchTrends, matchOdds: Pick<MatchOdds, 'totalLine' | 'totalOver' | 'totalUnder'>, homeName: string, awayName: string,
+  /** Every line with an odd, instead of only the best one of each market. */
+  everyLine = false
 ): TrendCandidate[] {
   const home = recent(trends.home, GAMES_PER_TEAM);
   const away = recent(trends.away, GAMES_PER_TEAM);
   const odds = withGoalLine(trends.odds, matchOdds);
   const found: TrendCandidate[] = [];
 
-  const add = (selection: PickSelection, t: Tally, parts: TrendCandidate['parts'], avg: number | null, odd: number | null) => {
+  const add = (selection: PickSelection, t: Tally, parts: TrendCandidate['parts'], avg: number | null, odd: number | null, otherOdd: number | null = null) => {
     if (avg === null || t.games === 0) return;
     found.push({
       id: `c${found.length + 1}`,
@@ -130,6 +132,7 @@ export function buildCandidates(
       parts: parts.filter((p) => p.games > 0),
       average: Math.round(avg * 10) / 10,
       odd,
+      otherOdd,
       score: odd ? scoreOf(t, odd) : null,
     });
   };
@@ -144,10 +147,10 @@ export function buildCandidates(
       if (avg === null) continue;
       const lines = publishedLines(odds, metric, scope);
       for (const side of ['over', 'under'] as const) {
-        const build = (line: number, odd: number | null) => ({ line, odd, t: tally(all, line, side) });
+        const build = (line: number, odd: number | null, otherOdd: number | null = null) => ({ line, odd, otherOdd, t: tally(all, line, side) });
         const options = lines.length
           ? lines
-              .map((l) => build(l.line, l[side]))
+              .map((l) => build(l.line, l[side], l[side === 'over' ? 'under' : 'over']))
               .filter((o) => o.t.games >= MIN_GAMES && o.odd! >= MIN_ODD && o.odd! <= MAX_ODD)
               .sort((a, b) => scoreOf(b.t, b.odd!) - scoreOf(a.t, a.odd!))
           : // No odds: the line closest to the average that still came in at least 7 times out of 10
@@ -157,12 +160,10 @@ export function buildCandidates(
                 .filter((line) => line > 0)
                 .map((line) => build(line, null))
                 .filter((o) => o.t.games >= MIN_GAMES && o.t.hits / o.t.games >= 0.7);
-        const best = options[0];
-        if (!best) continue;
-        add({ kind: 'total', metric, scope, side, line: best.line }, best.t, [
+        for (const best of everyLine ? options : options.slice(0, 1)) add({ kind: 'total', metric, scope, side, line: best.line }, best.t, [
           { label: homeName, ...tally(homeValues, best.line, side), values: known(homeValues) },
           { label: awayName, ...tally(awayValues, best.line, side), values: known(awayValues) },
-        ], avg, best.odd);
+        ], avg, best.odd, best.otherOdd);
       }
     }
   }
@@ -176,7 +177,7 @@ export function buildCandidates(
     add({ kind: 'btts', side }, t, [
       { label: homeName, ...tally(home.map(bothScored), 0.5, dir), values: known(home.map(bothScored)) },
       { label: awayName, ...tally(away.map(bothScored), 0.5, dir), values: known(away.map(bothScored)) },
-    ], average(btts), odd);
+    ], average(btts), odd, odds.btts?.[side === 'yes' ? 'no' : 'yes'] ?? null);
   }
 
   for (const [team, games] of [[homeName, home], [awayName, away]] as const) {
@@ -188,7 +189,7 @@ export function buildCandidates(
       const values = played.map((p) => p.stats[o.metric]);
       const t = tally(values, o.line, 'over');
       if (t.games < MIN_PLAYER_GAMES) continue;
-      const key = `${o.playerId}_${o.metric}`;
+      const key = `${o.playerId}_${o.metric}${everyLine ? `_${o.line}` : ''}`;
       const score = scoreOf(t, o.odd);
       if (score <= (bestScore.get(key) ?? -Infinity)) continue;
       bestScore.set(key, score);
@@ -234,3 +235,34 @@ export function settlePick(s: PickSelection, m: MatchRecord): Exclude<PickStatus
 
 /** It came in more often than not, and more often than its odd needs. */
 export const isWorthShowing = (c: Pick<TrendCandidate, 'hits' | 'games' | 'score'>): boolean => c.hits / c.games >= 0.55 && (c.score === null || c.score > 0);
+
+// The best of hundreds of markets is often just a lucky streak, so the odd weighs as much as 20 games
+const ODD_WEIGHT = 20;
+// Markets with a single side hide the bookmaker's margin; this is on the high side so they are not favoured
+const HIDDEN_MARGIN = 1.08;
+
+/** Chance of coming in: the record, pulled towards what the odd says once the bookmaker's margin is removed. */
+export function estimateChance(t: { hits: number; games: number }, odd: number, otherOdd: number | null): number {
+  const fair = 1 / odd / (otherOdd ? 1 / odd + 1 / otherOdd : HIDDEN_MARGIN);
+  return (t.hits + ODD_WEIGHT * fair) / (t.games + ODD_WEIGHT);
+}
+
+const MIN_DAY_GAMES = 8; // of each team or player
+/** Football picks of the day must be more likely than this. */
+export const MIN_ESTIMATE = 0.6;
+
+/** Best market of a match by expected value and by chance, among the likely ones with a positive expected value. */
+export function bestOfMatch(
+  matchId: string, trends: MatchTrends, odds: Pick<MatchOdds, 'totalLine' | 'totalOver' | 'totalUnder'>, homeName: string, awayName: string
+): { value: DayPick; likely: DayPick } | null {
+  const picks = buildCandidates(trends, odds, homeName, awayName, true).flatMap((c): DayPick[] => {
+    // Both teams need a record of their own: a full one must not hide an empty one
+    if (!c.odd || c.parts.length === 0 || c.parts.some((p) => p.games < MIN_DAY_GAMES)) return [];
+    const estimate = estimateChance(c, c.odd, c.otherOdd ?? null);
+    const ev = estimate * c.odd - 1;
+    return estimate > MIN_ESTIMATE && ev > 0 ? [{ ...c, matchId, estimate, ev }] : [];
+  });
+  if (picks.length === 0) return null;
+  const top = (key: 'ev' | 'estimate') => picks.reduce((a, b) => (b[key] > a[key] ? b : a));
+  return { value: top('ev'), likely: top('estimate') };
+}

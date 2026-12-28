@@ -33,11 +33,11 @@ import { fetchRealMatches, fetchExactMatchStats, fetchMatchesOfDays } from './se
 import { fetchStandings } from './server/standingsService.ts';
 import { fetchBasicMarkets, fetchMatchMarkets, fetchTrendOdds } from './server/marketsService.ts';
 import { fetchLeagueReferees, fetchRecord, fetchTeamHistory } from './server/historyService.ts';
-import { buildCandidates, isWorthShowing, neededPercent, percent } from './src/utils/trends.ts';
+import { bestOfMatch, buildCandidates, isWorthShowing, neededPercent, percent } from './src/utils/trends.ts';
 import { fetchNbaDayPicks, fetchNbaGameData, fetchNbaGames, fetchNbaRecord } from './server/nbaService.ts';
 import { buildProps, buildVerdicts } from './src/utils/nba.ts';
 import type { NbaAnalysis, NbaGameData } from './src/types/nba.ts';
-import type { AiPick, MatchPicksResponse, MatchTrends, TrendCandidate } from './src/types/football.ts';
+import type { AiPick, DayPicks, MatchPicksResponse, MatchTrends, TrendCandidate } from './src/types/football.ts';
 
 // Health check
 app.get('/api/health', (_req: Request, res: Response) => {
@@ -193,29 +193,38 @@ app.get('/api/football/match-trends', async (req: Request, res: Response) => {
 // Endpoint: strongest trends of the upcoming matches of a day
 const MAX_DAY_TRENDS = 6;
 const TOP_LEAGUES = ['UCL', 'COL', 'EPL', 'ESP', 'ITA', 'GER', 'FRA', 'LIB', 'POR', 'BRA', 'ARG', 'LMX'];
-const dayTrends = new Map<string, { data: Promise<Record<string, TrendCandidate[]>>; timestamp: number }>();
+const dayTrends = new Map<string, { data: Promise<DayPicks>; timestamp: number }>();
 
-async function loadDayTrends(date: string): Promise<Record<string, TrendCandidate[]>> {
+async function loadDayTrends(date: string): Promise<DayPicks> {
   const rank = (code: string) => (TOP_LEAGUES.includes(code) ? TOP_LEAGUES.indexOf(code) : 99);
-  const queue = (await fetchRealMatches(date))
-    .filter((m) => m.status === 'SCHEDULED' && m.odds.hasRealOdds)
+  const upcoming = (await fetchRealMatches(date)).filter((m) => m.status === 'SCHEDULED');
+  const queue = upcoming
+    .filter((m) => m.odds.hasRealOdds)
     .sort((a, b) => rank(a.leagueCode) - rank(b.leagueCode))
     .slice(0, MAX_DAY_TRENDS);
-  const found: Record<string, TrendCandidate[]> = {};
+  const found: NonNullable<ReturnType<typeof bestOfMatch>>[] = [];
+  let reviewed = 0;
   await Promise.all(
     Array.from({ length: 3 }, async () => {
       for (let m = queue.shift(); m; m = queue.shift()) {
         try {
           const trends = await loadTrends(m.leagueSlug, m.id, m.homeTeam.id, m.awayTeam.id, true, 'background');
-          found[m.id] = buildCandidates(trends, m.odds, m.homeTeam.name, m.awayTeam.name).filter(isWorthShowing).slice(0, 2);
+          reviewed++;
+          const best = bestOfMatch(m.id, trends, m.odds, m.homeTeam.name, m.awayTeam.name);
+          if (best) found.push(best);
         } catch (err) {
           console.error(`Trends for ${m.id} not loaded:`, String(err));
-          if (err instanceof EspnPausedError && Object.keys(found).length === 0) throw err;
+          if (err instanceof EspnPausedError && reviewed === 0) throw err;
         }
       }
     })
   );
-  return found;
+  return {
+    value: found.map((f) => f.value).sort((a, b) => b.ev - a.ev),
+    likely: found.map((f) => f.likely).sort((a, b) => b.estimate - a.estimate),
+    reviewed,
+    upcoming: upcoming.length,
+  };
 }
 
 app.get('/api/football/day-trends', async (req: Request, res: Response) => {
@@ -227,7 +236,7 @@ app.get('/api/football/day-trends', async (req: Request, res: Response) => {
       entry = { data: loadDayTrends(date), timestamp: Date.now() };
       dayTrends.set(date, entry);
     }
-    res.json({ trends: await entry.data });
+    res.json(await entry.data);
   } catch (err) {
     dayTrends.delete(date);
     console.error('Error fetching day trends:', err);

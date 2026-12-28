@@ -1,6 +1,6 @@
 import type { NbaAnalysis, NbaDayPicks, NbaGame, NbaGameData, NbaRecord } from '../types/nba';
 import {
-  BasicMarkets, LeagueReferees, Match, MatchMarkets, MatchPicksResponse, MatchRecord, MatchTrends, RefereeInfo, StandingsGroup,
+  BasicMarkets, DayPicks, LeagueReferees, Match, MatchMarkets, MatchPicksResponse, MatchRecord, MatchTrends, RefereeInfo, StandingsGroup,
   TrendCandidate,
 } from '../types/football';
 import { getLocalizedTeamName } from '../utils/localization';
@@ -157,9 +157,9 @@ const matchParams = (match: Match) => ({
 export const fetchMatchTrends = (match: Match): Promise<MatchTrends> =>
   getJson(`/api/football/match-trends?${new URLSearchParams({ ...matchParams(match), odds: match.status === 'SCHEDULED' ? '1' : '0' })}`);
 
-/** Strongest trends of a day, by match id. */
-export const fetchDayTrends = async (dateKey: string): Promise<Record<string, TrendCandidate[]>> =>
-  (await getJson<{ trends: Record<string, TrendCandidate[]> }>(`/api/football/day-trends?date=${encodeURIComponent(dateKey)}`)).trends;
+/** Best markets among the main matches of a day. */
+export const fetchDayTrends = (dateKey: string): Promise<DayPicks> =>
+  getJson(`/api/football/day-trends?date=${encodeURIComponent(dateKey)}`);
 
 export const fetchMatchRecord = async (leagueSlug: string, eventId: string): Promise<MatchRecord | null> =>
   (await getJson<{ record: MatchRecord | null }>(`/api/football/match-record?${new URLSearchParams({ leagueSlug, eventId })}`)).record;

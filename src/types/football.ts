@@ -555,8 +555,22 @@ export interface TrendCandidate {
   parts: { label: string; hits: number; games: number; /** Newest first. */ values?: number[] }[];
   average: number;
   odd: number | null;
+  /** Odd of the other side, null when it is not published. */
+  otherOdd?: number | null;
   /** How far the record is above what the odd needs, pulled towards the odd because samples are small. */
   score: number | null;
+}
+
+/** A market of the day with its estimated chance (0 to 1) and expected profit per unit staked. */
+export type DayPick = TrendCandidate & { matchId: string; estimate: number; ev: number };
+
+export interface DayPicks {
+  /** One per match, best expected value first. */
+  value: DayPick[];
+  /** One per match, most likely first. */
+  likely: DayPick[];
+  reviewed: number;
+  upcoming: number;
 }
 
 export interface AiPick {

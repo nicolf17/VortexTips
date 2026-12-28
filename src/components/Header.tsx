@@ -6,7 +6,6 @@ import { getTodayTabInfo, getColombiaCurrentTimeStr } from '../utils/dateUtils';
 interface HeaderProps {
   activeModule: string;
   onChangeModule: (module: string) => void;
-  onOpenCompetitions: () => void;
   onResetToHome: () => void;
   onOpenSearch: () => void;
   onRefreshData?: () => void;
@@ -16,7 +15,6 @@ interface HeaderProps {
 export const Header: React.FC<HeaderProps> = ({
   activeModule,
   onChangeModule,
-  onOpenCompetitions,
   onResetToHome,
   onOpenSearch,
   onRefreshData,
@@ -59,14 +57,13 @@ export const Header: React.FC<HeaderProps> = ({
         {/* Desktop menu; small screens use MobileNav */}
         <nav className="hidden lg:flex items-center gap-1 text-sm font-semibold" aria-label="Principal">
           {[
-            { id: 'partidos', label: 'Partidos', onClick: () => onChangeModule('partidos') },
-            { id: 'ligas', label: 'Ligas', onClick: onOpenCompetitions },
-            { id: 'picks', label: 'Mis picks', onClick: () => onChangeModule('picks') },
-            { id: 'nba', label: 'NBA', onClick: () => onChangeModule('nba') },
+            { id: 'partidos', label: 'Fútbol' },
+            { id: 'nba', label: 'NBA' },
+            { id: 'picks', label: 'Mis picks' },
           ].map((item) => (
             <button
               key={item.id}
-              onClick={item.onClick}
+              onClick={() => onChangeModule(item.id)}
               aria-current={activeModule === item.id ? 'page' : undefined}
               className={`px-3 py-2 rounded-lg transition-colors cursor-pointer ${
                 activeModule === item.id ? 'bg-[#0f2442] text-sky-100' : 'text-slate-300 hover:text-white hover:bg-slate-800'

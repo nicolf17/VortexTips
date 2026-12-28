@@ -5,25 +5,12 @@ import { fetchNbaDayPicks } from '../services/api';
 import { pairColors } from '../utils/teamColors';
 import { nbaPickMatch, PicksStore } from '../utils/usePicks';
 import { CandidateFacts } from './AiPicks';
+import { Estimate, Order, ORDERS, OrderSwitch } from './FeaturedParts';
 import { SavePick } from './SavePick';
 import { ColorBand, MiniBars, PlayerPhoto, TeamCrest } from './Visuals';
 
-type Order = 'value' | 'likely';
 const OTHERS_SHOWN = 3;
-const ORDERS: { id: Order; label: string; title: string }[] = [
-  { id: 'value', label: 'Mejor valor (EV)', title: 'El mejor valor del día' },
-  { id: 'likely', label: 'Más probable', title: 'Lo más probable del día' },
-];
-
-const percentText = (v: number) => `${Math.round(v * 100)}%`;
-const evText = (v: number) => `+${(v * 100).toFixed(1)}%`;
 const gameText = (g: NbaGame) => `${g.away.name} en casa de ${g.home.name} • ${g.kickoffTime}`;
-
-const Estimate: React.FC<{ pick: NbaDayPick }> = ({ pick }) => (
-  <p className="text-xs text-slate-300">
-    Estimado <strong className="text-white">{percentText(pick.estimate)}</strong> • EV <strong className="text-emerald-300">{evText(pick.ev)}</strong>
-  </p>
-);
 
 /** Best market of the day among the upcoming games, by expected value or by estimated chance. */
 export const NbaFeatured: React.FC<{ date: string; games: NbaGame[]; onOpen: (id: string) => void; store: PicksStore }> = ({
@@ -77,19 +64,7 @@ export const NbaFeatured: React.FC<{ date: string; games: NbaGame[]; onOpen: (id
             <h3 className="flex items-center gap-1.5 text-sm font-bold text-sky-200">
               <Flame className="w-4 h-4 text-sky-400" /> {ORDERS.find((o) => o.id === order)!.title}
             </h3>
-            <div role="group" aria-label="Ordenar por" className="flex gap-1 p-1 rounded-lg bg-[#0f1725]">
-              {ORDERS.map((o) => (
-                <button
-                  key={o.id}
-                  type="button"
-                  aria-pressed={order === o.id}
-                  onClick={() => setOrder(o.id)}
-                  className={`px-3 py-1.5 rounded-md text-xs font-bold cursor-pointer ${order === o.id ? 'bg-[#17365f] text-white' : 'text-slate-400 hover:text-white'}`}
-                >
-                  {o.label}
-                </button>
-              ))}
-            </div>
+            <OrderSwitch value={order} onChange={setOrder} />
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5 md:gap-8 md:items-center">
             <div className="min-w-0">
