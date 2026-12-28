@@ -4,7 +4,7 @@ import type {
   NbaCounts, NbaDayPicks, NbaGame, NbaGameData, NbaGameOdds, NbaHistoryGame, NbaInjury, NbaMetric, NbaPlayerGame, NbaPlayerLine, NbaRecord,
   NbaRecordTeam, NbaTeam, NbaTeamLine,
 } from '../src/types/nba.ts';
-import { EspnPausedError, espnJson, type Lane } from './espnClient.ts';
+import { EspnPausedError, espnFresh, espnJson, type Lane } from './espnClient.ts';
 import { bestOfGame, NBA_SAMPLE } from '../src/utils/nba.ts';
 import { CACHE_DIR, readSaved, toNumber, writeSaved } from './historyService.ts';
 import { fetchProps, isCoherent, ofType, teamIdOf } from './marketsService.ts';
@@ -116,7 +116,27 @@ export const fetchNbaGames = (date: string): Promise<NbaGame[]> =>
 // ---- History ----
 const made = (text: unknown) => toNumber(String(text ?? '').split('-')[0]); // "9-35" -> 9
 
-function parseTeam(data: any, side: 'home' | 'away'): (NbaRecordTeam & { abbr: string }) | null {
+/** What an NBA player has done in a game, from their row in the box score. */
+export function playerLine(a: any, keys: string[]): { minutes: number | null; fouls: number | null; stats: NbaCounts } {
+  const s = (key: string) => a.stats?.[keys.indexOf(key)];
+  return {
+    minutes: toNumber(s('minutes')),
+    fouls: toNumber(s('fouls')),
+    stats: {
+      points: toNumber(s('points')),
+      rebounds: toNumber(s('rebounds')),
+      assists: toNumber(s('assists')),
+      threes: made(s('threePointFieldGoalsMade-threePointFieldGoalsAttempted')),
+      steals: toNumber(s('steals')),
+      blocks: toNumber(s('blocks')),
+      turnovers: toNumber(s('turnovers')),
+    },
+  };
+}
+
+export const fetchNbaSummary = (eventId: string): Promise<any | null> => espnFresh(`${SITE}/summary?event=${eventId}`);
+
+export function parseTeam(data: any, side: 'home' | 'away'): (NbaRecordTeam & { abbr: string }) | null {
   const comp = data.header?.competitions?.[0]?.competitors?.find((c: any) => c.homeAway === side);
   if (!comp) return null;
   const id = String(comp.team?.id || comp.id);
@@ -126,22 +146,8 @@ function parseTeam(data: any, side: 'home' | 'away'): (NbaRecordTeam & { abbr: s
   const players: NbaPlayerGame[] = (table?.athletes || [])
     .filter((a: any) => a.athlete?.id && !a.didNotPlay && a.stats?.length)
     .map((a: any) => {
-      const s = (key: string) => a.stats[table.keys.indexOf(key)];
-      return {
-        id: String(a.athlete.id),
-        name: a.athlete.displayName || 'No disponible',
-        starter: Boolean(a.starter),
-        minutes: toNumber(s('minutes')),
-        stats: {
-          points: toNumber(s('points')),
-          rebounds: toNumber(s('rebounds')),
-          assists: toNumber(s('assists')),
-          threes: made(s('threePointFieldGoalsMade-threePointFieldGoalsAttempted')),
-          steals: toNumber(s('steals')),
-          blocks: toNumber(s('blocks')),
-          turnovers: toNumber(s('turnovers')),
-        },
-      };
+      const { minutes, stats } = playerLine(a, table.keys);
+      return { id: String(a.athlete.id), name: a.athlete.displayName || 'No disponible', starter: Boolean(a.starter), minutes, stats };
     })
     .filter((p: NbaPlayerGame) => p.minutes !== 0 || p.stats.points);
   const stats: NbaCounts = {

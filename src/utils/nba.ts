@@ -4,7 +4,7 @@ import type {
   Verdict, VerdictOption,
 } from '../types/nba';
 import type { PickStatus } from '../types/football';
-import { average, estimateChance, isWorthShowing, MAX_ODD, MIN_ESTIMATE, MIN_ODD, neededPercent, percent, pooledValues, recent, scoreOf, tally } from './trends';
+import { average, estimateChance, isWorthShowing, MAX_ODD, MIN_ESTIMATE, MIN_ODD, neededPercent, percent, pooledValues, recent, scoreOf, sum, tally, type PickValue } from './trends';
 
 export const NBA_TEAM_METRICS: { id: NbaMetric; label: string }[] = [
   { id: 'points', label: 'Puntos' },
@@ -60,22 +60,29 @@ export function nbaLabel(s: NbaSelection, homeName: string, awayName: string): s
   return s.scope === 'match' ? text[0].toUpperCase() + text.slice(1) : `${s.scope === 'home' ? homeName : awayName}: ${text}`;
 }
 
-export function settleNba(s: NbaSelection, r: NbaRecord): Exclude<PickStatus, 'PENDING'> | null {
-  const against = (value: number | null, line: number, over: boolean) =>
-    value === null ? null : value === line ? 'VOID' : value > line === over ? 'WON' : 'LOST';
+type Side = Pick<NbaRecord['home'], 'stats' | 'players'>;
+
+/** The figure a pick depends on. null when its player is not among those who played. */
+export function nbaPickValue(s: NbaSelection, home: Side, away: Side): PickValue | null {
   if (s.market === 'winner' || s.market === 'handicap') {
-    const [h, a] = [r.home.stats.points, r.away.stats.points];
-    if (h === null || a === null) return null;
-    return against(s.side === 'home' ? h - a : a - h, s.market === 'winner' ? 0 : -s.line, true);
+    const [h, a] = [home.stats.points, away.stats.points];
+    const margin = h === null || a === null ? null : s.side === 'home' ? h - a : a - h;
+    return { value: margin, line: s.market === 'winner' ? 0 : -s.line, side: 'over' };
   }
   if (s.market === 'player') {
-    if (!r.home.players.length || !r.away.players.length) return null;
-    const player = [...r.home.players, ...r.away.players].find((p) => p.id === s.playerId);
-    return player ? against(countOf(player.stats, s.metric), s.line, s.side === 'over') : 'VOID'; // did not play
+    const player = [...home.players, ...away.players].find((p) => p.id === s.playerId);
+    return player ? { value: countOf(player.stats, s.metric), line: s.line, side: s.side } : null;
   }
-  const [h, a] = [countOf(r.home.stats, s.metric), countOf(r.away.stats, s.metric)];
-  const value = s.scope === 'home' ? h : s.scope === 'away' ? a : h === null || a === null ? null : h + a;
-  return against(value, s.line, s.side === 'over');
+  const [h, a] = [countOf(home.stats, s.metric), countOf(away.stats, s.metric)];
+  return { value: s.scope === 'home' ? h : s.scope === 'away' ? a : sum(h, a), line: s.line, side: s.side };
+}
+
+export function settleNba(s: NbaSelection, r: NbaRecord): Exclude<PickStatus, 'PENDING'> | null {
+  if (s.market === 'player' && (!r.home.players.length || !r.away.players.length)) return null;
+  const figure = nbaPickValue(s, r.home, r.away);
+  if (!figure) return 'VOID'; // did not play
+  const { value, line, side } = figure;
+  return value === null ? null : value === line ? 'VOID' : value > line === (side === 'over') ? 'WON' : 'LOST';
 }
 
 /** Points of the home side minus the away side, seen from both histories. */

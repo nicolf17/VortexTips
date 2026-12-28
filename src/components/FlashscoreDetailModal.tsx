@@ -26,16 +26,22 @@ import { TrendsTab } from './TrendsTab';
 import { ColorBand, LiveScore, TeamCrest } from './Visuals';
 import { pairColors } from '../utils/teamColors';
 import { PicksStore } from '../utils/usePicks';
+import type { LiveMatch } from '../types/live';
+import { useLiveMatch } from '../utils/useLiveMatch';
+import { FollowButton } from './FollowButton';
+import { LivePlayers } from './LivePlayers';
 
 interface FlashscoreDetailModalProps {
   match: Match | null;
   isOpen: boolean;
   onClose: () => void;
+  /** Opened from an alert or from the followed matches. */
+  opensOnPlayers?: boolean;
   picks: PicksStore;
 }
 
-export const FlashscoreDetailModal: React.FC<FlashscoreDetailModalProps> = ({ match, isOpen, onClose, picks }) =>
-  isOpen && match ? <MatchDetail key={match.id} match={match} onClose={onClose} picks={picks} /> : null;
+export const FlashscoreDetailModal: React.FC<FlashscoreDetailModalProps> = ({ match, isOpen, onClose, opensOnPlayers = false, picks }) =>
+  isOpen && match ? <MatchDetail key={`${match.id}_${opensOnPlayers}`} match={match} onClose={onClose} opensOnPlayers={opensOnPlayers} picks={picks} /> : null;
 
 const EVENT_ICONS: Record<string, string> = {
   goal: '⚽',
@@ -75,51 +81,6 @@ const StatRow: React.FC<{ label: string; pair?: StatPair; suffix?: string }> = (
   );
 };
 
-type Rosters = NonNullable<Match['rosters']>;
-
-const Lineup: React.FC<{
-  team: string;
-  formation?: string;
-  coach?: string;
-  starters?: Rosters['home'];
-  bench?: Rosters['benchHome'];
-  isLoading: boolean;
-}> = ({ team, formation, coach, starters = [], bench = [], isLoading }) => (
-  <div className="bg-[#182337] rounded-xl p-4 border border-slate-750">
-    <div className="pb-3 border-b border-slate-750 mb-3">
-      <h4 className="font-bold text-white text-sm">{team}</h4>
-      <div className="text-[11px] text-slate-400 mt-0.5">
-        Formación: <strong className="text-sky-300">{formation || NOT_AVAILABLE}</strong> • DT: {coach || NOT_AVAILABLE}
-      </div>
-    </div>
-    {starters.length === 0 ? (
-      <p className="text-xs text-slate-300 py-2">{isLoading ? 'Cargando...' : `Alineación: ${NOT_AVAILABLE.toLowerCase()}`}</p>
-    ) : (
-      [
-        { title: 'Titulares', players: starters },
-        { title: 'Suplentes', players: bench },
-      ].map(({ title, players }) =>
-        players.length === 0 ? null : (
-          <div key={title} className="mb-3">
-            <div className="text-[11px] font-bold text-slate-400 mb-1.5">{title}</div>
-            <ul className="space-y-1 text-xs">
-              {players.map((player, idx) => (
-                <li key={idx} className="flex items-center justify-between gap-2 p-1.5 bg-[#121c2d] rounded-md">
-                  <span className="flex items-center gap-2 min-w-0">
-                    <span className="w-5 text-center font-mono font-bold text-sky-300">{player.jersey}</span>
-                    <span className="text-white truncate">{player.name}</span>
-                  </span>
-                  <span className="text-[11px] font-mono text-slate-400">{player.position}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )
-      )
-    )}
-  </div>
-);
-
 const OddCard: React.FC<{ label: string; odd: number | null | undefined; probability?: number }> = ({
   label,
   odd,
@@ -138,18 +99,32 @@ const OddCard: React.FC<{ label: string; odd: number | null | undefined; probabi
   </div>
 );
 
-const MatchDetail: React.FC<{ match: Match; onClose: () => void; picks: PicksStore }> = ({
+/** The list of the day may be older than the live data, or be from another day. */
+function withLive(match: Match, live: LiveMatch | null): Match {
+  if (!live || live.state === 'pre' || (live.state === 'post' && !live.isCompleted)) return match;
+  return {
+    ...match,
+    status: live.state === 'in' ? 'LIVE' : 'FINISHED',
+    minute: parseInt(live.clock, 10) || match.minute,
+    homeScore: live.home.score ?? match.homeScore,
+    awayScore: live.away.score ?? match.awayScore,
+  };
+}
+
+const MatchDetail: React.FC<{ match: Match; onClose: () => void; opensOnPlayers: boolean; picks: PicksStore }> = ({
   match: initialMatch,
   onClose,
+  opensOnPlayers,
   picks,
 }) => {
-  const { match, isLoading, hasFailed } = useMatchSummary(initialMatch);
+  const { live, hasFailed: hasLiveFailed } = useLiveMatch(initialMatch.id, initialMatch.leagueSlug);
+  const { match, isLoading, hasFailed } = useMatchSummary(withLive(initialMatch, live));
   const isLive = match.status === 'LIVE';
   const isFinished = match.status === 'FINISHED';
   const hasStarted = isLive || isFinished;
 
   const [activeTab, setActiveTab] = useState<'trends' | 'events' | 'stats' | 'lineups' | 'markets' | 'referee' | 'h2h'>(
-    hasStarted ? 'events' : 'trends'
+    opensOnPlayers ? 'lineups' : hasStarted ? 'events' : 'trends'
   );
 
   const leagueMeta = getLeagueMeta(match.league, match.leagueCode);
@@ -161,6 +136,20 @@ const MatchDetail: React.FC<{ match: Match; onClose: () => void; picks: PicksSto
   const goalLine = match.odds.totalLine ?? 2.5;
 
   useFullPage(onClose);
+
+  const playersTab = (
+    <button
+      onClick={() => setActiveTab('lineups')}
+      className={`py-3 px-3.5 border-b-2 transition-colors flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
+        activeTab === 'lineups'
+          ? 'border-sky-500 text-sky-200 bg-[#0e223d]'
+          : 'border-transparent text-slate-400 hover:text-white'
+      }`}
+    >
+      <Users className="w-4 h-4 text-sky-400" />
+      {hasStarted ? 'Jugadores' : 'Alineaciones'}
+    </button>
+  );
 
   return (
     <div
@@ -186,6 +175,7 @@ const MatchDetail: React.FC<{ match: Match; onClose: () => void; picks: PicksSto
             <span className="text-xs text-slate-400 font-medium hidden sm:inline">
               {hasStarted ? '' : `${kickoffTime} • `}Estadio: {match.stadium || NOT_AVAILABLE}
             </span>
+            {!isFinished && <FollowButton match={match} />}
           </div>
         </div>
 
@@ -211,7 +201,7 @@ const MatchDetail: React.FC<{ match: Match; onClose: () => void; picks: PicksSto
             <div className="col-span-2 text-center flex flex-col items-center">
               {isLive || isFinished ? (
                 <>
-                  <div className="px-4 py-1.5 bg-slate-900 border border-slate-700 text-white rounded-xl font-mono font-extrabold text-2xl shadow-inner tracking-wider">
+                  <div className="px-2 sm:px-4 py-1.5 whitespace-nowrap bg-slate-900 border border-slate-700 text-white rounded-xl font-mono font-extrabold text-lg sm:text-2xl shadow-inner tracking-wider">
                     <LiveScore value={match.homeScore} className="px-1" /> - <LiveScore value={match.awayScore} className="px-1" />
                   </div>
                   <span className={`text-[11px] font-bold mt-1.5 flex items-center gap-1.5 ${
@@ -277,6 +267,7 @@ const MatchDetail: React.FC<{ match: Match; onClose: () => void; picks: PicksSto
               Estadísticas
             </button>
           )}
+          {hasStarted && playersTab}
           <button
             onClick={() => setActiveTab('trends')}
             className={`py-3 px-3.5 border-b-2 transition-colors flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
@@ -288,6 +279,7 @@ const MatchDetail: React.FC<{ match: Match; onClose: () => void; picks: PicksSto
             <TrendingUp className="w-4 h-4 text-sky-400" />
             Tendencias
           </button>
+          {!hasStarted && playersTab}
           <button
             onClick={() => setActiveTab('markets')}
             className={`py-3 px-3.5 border-b-2 transition-colors flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
@@ -298,17 +290,6 @@ const MatchDetail: React.FC<{ match: Match; onClose: () => void; picks: PicksSto
           >
             <BarChart2 className="w-4 h-4 text-sky-400" />
             Mercados & Cuotas
-          </button>
-          <button
-            onClick={() => setActiveTab('lineups')}
-            className={`py-3 px-3.5 border-b-2 transition-colors flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
-              activeTab === 'lineups'
-                ? 'border-sky-500 text-sky-200 bg-[#0e223d]'
-                : 'border-transparent text-slate-400 hover:text-white'
-            }`}
-          >
-            <Users className="w-4 h-4 text-sky-400" />
-            Alineaciones
           </button>
           <button
             onClick={() => setActiveTab('referee')}
@@ -343,8 +324,8 @@ const MatchDetail: React.FC<{ match: Match; onClose: () => void; picks: PicksSto
           )}
 
           {activeTab === 'trends' ? (
-            <TrendsTab match={match} store={picks} />
-          ) : (
+            <TrendsTab match={match} store={picks} live={live} />
+          ) : activeTab === 'lineups' ? null : (
             <AiAnalysis match={match} isMatchLoading={isLoading} />
           )}
 
@@ -424,24 +405,7 @@ const MatchDetail: React.FC<{ match: Match; onClose: () => void; picks: PicksSto
 
           {/* TAB: LINEUPS */}
           {activeTab === 'lineups' && (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <Lineup
-                team={match.homeTeam.name}
-                formation={match.rosters?.formationHome}
-                coach={match.rosters?.coachHome}
-                starters={match.rosters?.home}
-                bench={match.rosters?.benchHome}
-                isLoading={isLoading}
-              />
-              <Lineup
-                team={match.awayTeam.name}
-                formation={match.rosters?.formationAway}
-                coach={match.rosters?.coachAway}
-                starters={match.rosters?.away}
-                bench={match.rosters?.benchAway}
-                isLoading={isLoading}
-              />
-            </div>
+            <LivePlayers live={live} hasFailed={hasLiveFailed} match={match} />
           )}
 
           {/* TAB: MARKETS & ODDS */}

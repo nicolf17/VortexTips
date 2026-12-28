@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { BasicMarkets, Match } from './types/football';
 import { COMPETITIONS_SIDEBAR } from './data/competitions';
-import { fetchDayMarkets, fetchLiveFootballMatches } from './services/api';
+import { fetchDayMarkets, fetchLiveFootballMatches, fetchNbaGames } from './services/api';
 import { Header } from './components/Header';
 import { DayRadarBanner } from './components/DayRadarBanner';
 import { CompactLeagueMatchList } from './components/CompactLeagueMatchList';
@@ -18,6 +18,10 @@ import { getTodayTabInfo, getDynamicDaysCarousel, getColombiaCurrentTimeStr, has
 import { getLeagueMeta } from './utils/leagueUtils';
 import { LIVE_REFRESH_MS } from './utils/useMatchSummary';
 import { usePicks } from './utils/usePicks';
+import { TrackedMatch, TrackingContext, useTrackingState } from './utils/useTracking';
+import { AlertToasts } from './components/AlertToasts';
+import { NbaGamePage } from './components/NbaGamePage';
+import type { NbaGame } from './types/nba';
 import { CountryFlag } from './components/CountryFlag';
 import {
   Trophy,
@@ -79,33 +83,32 @@ export default function App() {
   const latestRequest = useRef(0);
   const [lastApiSync, setLastApiSync] = useState<string>(getColombiaCurrentTimeStr());
 
-  // Favorite match IDs (Match-level favorites)
-  const [favoriteMatchIds, setFavoriteMatchIds] = useState<string[]>(() => {
+  // Favourites are the followed matches; these are the ones saved before, still without their details
+  const [legacyFavorites, setLegacyFavorites] = useState<string[]>(() => {
     try {
-      const saved = localStorage.getItem('vortextips_fav_matches');
-      return saved ? JSON.parse(saved) : [];
+      const saved = JSON.parse(localStorage.getItem('vortextips_fav_matches') || '[]');
+      return Array.isArray(saved) ? saved : [];
     } catch {
       return [];
     }
   });
-
-  const handleToggleFavoriteMatch = (matchId: string) => {
-    setFavoriteMatchIds((prev) => {
-      const updated = prev.includes(matchId)
-        ? prev.filter((id) => id !== matchId)
-        : [...prev, matchId];
-      try {
-        localStorage.setItem('vortextips_fav_matches', JSON.stringify(updated));
-      } catch (e) {
-        console.error(e);
-      }
-      return updated;
-    });
-  };
+  useEffect(() => {
+    try {
+      localStorage.setItem('vortextips_fav_matches', JSON.stringify(legacyFavorites));
+    } catch (e) {
+      console.error(e);
+    }
+  }, [legacyFavorites]);
 
   // Modals state
   const [selectedMatchForModal, setSelectedMatchForModal] = useState<Match | null>(null);
-  const picks = usePicks();
+  const [opensOnPlayers, setOpensOnPlayers] = useState<boolean>(false);
+  const [openedGame, setOpenedGame] = useState<{ game: NbaGame; date: string } | null>(null);
+  const [openError, setOpenError] = useState<string>('');
+  const openMatch = (m: Match) => {
+    setOpensOnPlayers(false);
+    setSelectedMatchForModal(m);
+  };
   const [isCompetitionsModalOpen, setIsCompetitionsModalOpen] = useState<boolean>(false);
   const [standingsLeague, setStandingsLeague] = useState<{ slug: string; name: string } | null>(null);
   const [favoriteLeagues, setFavoriteLeagues] = useState<string[]>(() => {
@@ -148,6 +151,44 @@ export default function App() {
     setFavoriteLeagues((prev) =>
       prev.includes(leagueId) ? prev.filter((id) => id !== leagueId) : [...prev, leagueId]
     );
+  };
+
+  /** Opens a followed match straight on its players, whatever day it is. */
+  const openTracked = async (t: TrackedMatch) => {
+    setOpenError('');
+    try {
+      if (t.leagueSlug === 'nba') {
+        const game = (await fetchNbaGames(t.dateKey)).find((g) => g.id === t.id);
+        if (!game) throw new Error('NBA game not found');
+        setSelectedMatchForModal(null);
+        setOpenedGame({ game, date: t.dateKey });
+      } else {
+        const found = matches.find((m) => m.id === t.id) || (await fetchLiveFootballMatches(t.dateKey)).find((m) => m.id === t.id);
+        if (!found) throw new Error('Match not found');
+        setOpenedGame(null);
+        setOpensOnPlayers(true);
+        setSelectedMatchForModal(found);
+      }
+    } catch (e) {
+      console.error('Followed match not opened:', e);
+      setOpenError(`No se pudo abrir ${t.homeName} vs ${t.awayName}. Inténtalo de nuevo.`);
+    }
+  };
+  const picks = usePicks();
+  const tracking = useTrackingState(picks.picks, openTracked);
+  const favoriteMatchIds = useMemo(() => [...legacyFavorites, ...tracking.tracked.filter((m) => m.isFollowed).map((m) => m.id)], [legacyFavorites, tracking.tracked]);
+
+  // Favourites saved before following existed only had an id: they are completed when their match shows up
+  useEffect(() => {
+    const known = baseMatches.filter((m) => legacyFavorites.includes(m.id));
+    if (known.length === 0) return;
+    tracking.addMatches(known);
+    setLegacyFavorites((prev) => prev.filter((id) => !known.some((m) => m.id === id)));
+  }, [baseMatches, legacyFavorites]);
+
+  const handleToggleFavoriteMatch = (matchId: string) => {
+    const match = matches.find((m) => m.id === matchId);
+    if (match) tracking.toggleMatch(match);
   };
 
   // Load matches anchored to current day
@@ -385,6 +426,7 @@ export default function App() {
   }, [matches, selectedDate, currentSelectedDayObj, selectedStatus, selectedLeague, searchQuery, carouselDays]);
 
   return (
+    <TrackingContext.Provider value={tracking}>
     <div className="min-h-screen bg-[#080D18] text-slate-100 flex flex-col pb-16 lg:pb-0 w-full max-w-full overflow-x-hidden selection:bg-sky-500/30 selection:text-sky-200 relative">
       {/* Top Header: VortexTips, Live COT clock & Quick Search */}
       <Header
@@ -433,7 +475,7 @@ export default function App() {
             {/* DayRadarBanner: Strictly showing hottest real markets for the selected day */}
             <DayRadarBanner
               selectedDate={selectedDate}
-              onOpenMatch={(m) => setSelectedMatchForModal(m)}
+              onOpenMatch={openMatch}
               matches={matches}
               store={picks}
             />
@@ -635,7 +677,7 @@ export default function App() {
               ) : (
                 <CompactLeagueMatchList
                   matches={filteredMatches}
-                  onOpenAnalysis={(m) => setSelectedMatchForModal(m)}
+                  onOpenAnalysis={openMatch}
                   onOpenStandings={setStandingsLeague}
                   favoriteMatchIds={favoriteMatchIds}
                   onToggleFavorite={handleToggleFavoriteMatch}
@@ -647,13 +689,13 @@ export default function App() {
 
         {/* MODULE 2: BUSCADOR INTEGRAL */}
         {activeModule === 'buscador' && (
-          <SearchModule onSelectMatch={(m) => setSelectedMatchForModal(m)} />
+          <SearchModule onSelectMatch={openMatch} />
         )}
 
-        {activeModule === 'picks' && <PicksModule store={picks} onOpenMatches={() => handleModuleChange('partidos')} />}
+        {activeModule === 'picks' && <PicksModule store={picks} onOpenMatches={() => handleModuleChange('partidos')} onOpenTracked={openTracked} openError={openError} />}
 
         {activeModule === 'nba' && <NbaModule store={picks} />}
-        {activeModule === 'mejores' && <BestOfDayModule store={picks} onOpenMatch={setSelectedMatchForModal} />}
+        {activeModule === 'mejores' && <BestOfDayModule store={picks} onOpenMatch={openMatch} />}
       </main>
 
       {/* Global Desktop & Tablet Footer with Functional Search & Ligas */}
@@ -695,6 +737,7 @@ export default function App() {
         match={current(selectedMatchForModal)}
         isOpen={Boolean(selectedMatchForModal)}
         onClose={() => setSelectedMatchForModal(null)}
+        opensOnPlayers={opensOnPlayers}
         picks={picks}
       />
 
@@ -706,6 +749,10 @@ export default function App() {
         setActiveModule={handleModuleChange}
         liveCount={counts.live}
       />
+
+      {openedGame && <NbaGamePage key={openedGame.game.id} game={openedGame.game} date={openedGame.date} onClose={() => setOpenedGame(null)} store={picks} />}
+      <AlertToasts onOpen={openTracked} />
     </div>
+    </TrackingContext.Provider>
   );
 }

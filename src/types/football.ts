@@ -135,7 +135,10 @@ export interface Match {
   minute?: number;
   homeScore?: number | null;
   awayScore?: number | null;
+  /** What the list shows: the hour, the minute being played or "Finalizado". */
   kickoffTime: string;
+  /** Always the hour of kickoff, in Colombia. */
+  startTime?: string;
   dateKey: string;
   dateFormatted: string;
   stadium: string | null;

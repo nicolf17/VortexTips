@@ -208,26 +208,31 @@ export function buildCandidates(
   );
 }
 
+export interface PickValue {
+  value: number | null;
+  line: number;
+  side: 'over' | 'under';
+}
+type Side = Pick<MatchRecord['home'], 'stats' | 'players'>;
+
+/** The figure a pick depends on. null when its player is not among those who played. */
+export function pickValue(s: PickSelection, home: Side, away: Side): PickValue | null {
+  if (s.kind === 'btts') return { value: bothScored({ own: home.stats, against: away.stats }), line: 0.5, side: s.side === 'yes' ? 'over' : 'under' };
+  if (s.kind === 'player') {
+    const player = [...home.players, ...away.players].find((p) => p.id === s.playerId);
+    return player ? { value: player.stats[s.metric], line: s.line, side: 'over' } : null;
+  }
+  const [h, a] = [home.stats[s.metric], away.stats[s.metric]];
+  return { value: s.scope === 'match' ? sum(h, a) : s.scope === 'home' ? h : a, line: s.line, side: s.side };
+}
+
 /** Result of a pick once the match is over; null when it cannot be decided with the published data. */
 export function settlePick(s: PickSelection, m: MatchRecord): Exclude<PickStatus, 'PENDING'> | null {
   if (m.beyond90) return null;
-  let value: number | null;
-  let line = 0.5;
-  let side: 'over' | 'under' = 'over';
-  if (s.kind === 'btts') {
-    value = bothScored({ own: m.home.stats, against: m.away.stats });
-    side = s.side === 'yes' ? 'over' : 'under';
-  } else if (s.kind === 'player') {
-    if (!m.home.players.length || !m.away.players.length) return null;
-    const player = [...m.home.players, ...m.away.players].find((p) => p.id === s.playerId);
-    if (!player) return 'VOID'; // did not play
-    value = player.stats[s.metric];
-    line = s.line;
-  } else {
-    const [h, a] = [m.home.stats[s.metric], m.away.stats[s.metric]];
-    value = s.scope === 'match' ? sum(h, a) : s.scope === 'home' ? h : a;
-    ({ line, side } = s);
-  }
+  if (s.kind === 'player' && (!m.home.players.length || !m.away.players.length)) return null;
+  const figure = pickValue(s, m.home, m.away);
+  if (!figure) return 'VOID'; // did not play
+  const { value, line, side } = figure;
   if (value === null) return null;
   if (value === line) return 'VOID';
   return (side === 'over' ? value > line : value < line) ? 'WON' : 'LOST';

@@ -4,6 +4,8 @@ import { PickStatus, SavedPick } from '../types/football';
 import { formatOdd, NOT_AVAILABLE } from '../utils/format';
 import { average } from '../utils/trends';
 import { PicksStore } from '../utils/usePicks';
+import { TrackedMatch } from '../utils/useTracking';
+import { TrackingPanel } from './TrackingPanel';
 
 const STATUS: Record<PickStatus, { label: string; icon: React.ReactNode; style: string }> = {
   PENDING: { label: 'Pendiente', icon: <Clock className="w-3.5 h-3.5" />, style: 'text-slate-200 border-slate-600 bg-slate-800' },
@@ -34,7 +36,7 @@ const Tile: React.FC<{ label: string; value: string; note: string }> = ({ label,
   </div>
 );
 
-export const PicksModule: React.FC<{ store: PicksStore; onOpenMatches: () => void }> = ({ store, onOpenMatches }) => {
+export const PicksModule: React.FC<{ store: PicksStore; onOpenMatches: () => void; onOpenTracked: (m: TrackedMatch) => void; openError: string }> = ({ store, onOpenMatches, onOpenTracked, openError }) => {
   const { picks, remove, setStatus } = store;
   const s = summarize(picks);
   const sources = (['ia', 'manual'] as const)
@@ -50,6 +52,10 @@ export const PicksModule: React.FC<{ store: PicksStore; onOpenMatches: () => voi
         </p>
       </div>
 
+      {openError && <p role="alert" className="rounded-xl bg-[#141f33] px-4 py-3 text-sm text-amber-200">{openError}</p>}
+      <TrackingPanel onOpen={onOpenTracked} />
+
+      <h3 className="font-bold text-white text-base pt-2">Resultados</h3>
       {picks.length === 0 ? (
         <div className="p-8 rounded-2xl bg-[#111D30] border border-slate-750 text-center text-sm text-slate-300 space-y-3">
           <p>Aún no guardas picks. Abre un partido por jugar y toca “Guardar pick” en Tendencias.</p>

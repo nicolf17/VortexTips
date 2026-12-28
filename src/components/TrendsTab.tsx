@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { HistoryGame, Match, MatchTrends, PickSelection, PlayerMetric, TeamMetric, TrendScope } from '../types/football';
+import type { LiveMatch } from '../types/live';
+import { lineupText } from '../utils/live';
 import { fetchMatchTrends } from '../services/api';
 import { formatOdd, mainCornerLine, NOT_AVAILABLE } from '../utils/format';
 import {
@@ -17,7 +19,7 @@ import {
 type Side = 'home' | 'away';
 const COUNTS = countOptions([5, 10, 20]);
 
-export const TrendsTab: React.FC<{ match: Match; store: PicksStore }> = ({ match, store }) => {
+export const TrendsTab: React.FC<{ match: Match; store: PicksStore; live?: LiveMatch | null }> = ({ match, store, live }) => {
   const [trends, setTrends] = useState<MatchTrends | null>(null);
   const [error, setError] = useState<string>('');
   const [attempt, setAttempt] = useState<number>(0);
@@ -77,7 +79,7 @@ export const TrendsTab: React.FC<{ match: Match; store: PicksStore }> = ({ match
         {subject === 'teams' ? (
           <TeamTrends match={match} trends={trends} store={store} />
         ) : (
-          <PlayerTrends match={match} trends={trends} store={store} />
+          <PlayerTrends match={match} trends={trends} store={store} live={live} />
         )}
       </div>
     </div>
@@ -222,7 +224,7 @@ const TeamTrends: React.FC<SectionProps> = ({ match, trends, store }) => {
 
 const PLAYERS_LISTED = 10;
 
-const PlayerTrends: React.FC<SectionProps> = ({ match, trends, store }) => {
+const PlayerTrends: React.FC<SectionProps & { live?: LiveMatch | null }> = ({ match, trends, store, live }) => {
   const [side, setSide] = useState<Side>('home');
   const [count, setCount] = useState<string>('10');
   const [venue, setVenue] = useState<Venue>('all');
@@ -330,6 +332,9 @@ const PlayerTrends: React.FC<SectionProps> = ({ match, trends, store }) => {
                   <span className="min-w-0">
                     <span className={`block text-sm font-semibold truncate group-hover:text-sky-300 ${p.id === player?.id ? 'text-sky-300' : 'text-white'}`}>{p.name}</span>
                     <span className="block text-xs text-slate-400">Promedio {oneDecimal(p.avg)} • titular en {p.starts} de {p.bars.length}</span>
+                    {live?.state === 'pre' && live.hasLineup && (
+                      <span className={`block text-xs font-semibold ${lineupText(live, p.id) === 'titular' ? 'text-emerald-300' : 'text-amber-200'}`}>Hoy: {lineupText(live, p.id)}</span>
+                    )}
                   </span>
                   <span className="text-right shrink-0">
                     <span className="block text-sm font-bold text-white">{tallyText(p.t)}</span>

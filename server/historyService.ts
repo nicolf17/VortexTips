@@ -56,7 +56,22 @@ export const toNumber = (v: unknown): number | null => {
   return Number.isNaN(n) ? null : n;
 };
 
-function parseTeam(data: any, side: 'home' | 'away'): RecordTeam | null {
+/** What a football player has done in a match, from their entry in the squad. */
+export function playerCounts(p: any): PlayerGame['stats'] {
+  const s = (name: string) => toNumber(p.stats?.find((x: any) => x.name === name)?.value);
+  const [yellow, red] = [s('yellowCards'), s('redCards')];
+  return {
+    shots: s('totalShots'),
+    shotsOnTarget: s('shotsOnTarget'),
+    goals: s('totalGoals'),
+    assists: s('goalAssists'),
+    cards: yellow === null || red === null ? null : yellow + red,
+    fouls: s('foulsCommitted'),
+    foulsSuffered: s('foulsSuffered'),
+  };
+}
+
+export function parseTeam(data: any, side: 'home' | 'away'): RecordTeam | null {
   const comp = data.header?.competitions?.[0]?.competitors?.find((c: any) => c.homeAway === side);
   if (!comp) return null;
   const id = String(comp.team?.id || comp.id);
@@ -73,24 +88,12 @@ function parseTeam(data: any, side: 'home' | 'away'): RecordTeam | null {
   const roster = (data.rosters || []).find((r: any) => String(r.team?.id) === id);
   const players: PlayerGame[] = (roster?.roster || [])
     .filter((p: any) => p.athlete?.id && (p.starter || p.subbedIn) && p.stats?.length)
-    .map((p: any) => {
-      const s = (name: string) => toNumber(p.stats.find((x: any) => x.name === name)?.value);
-      const [yellow, red] = [s('yellowCards'), s('redCards')];
-      return {
-        id: String(p.athlete.id),
-        name: p.athlete.displayName || 'No disponible',
-        starter: Boolean(p.starter),
-        stats: {
-          shots: s('totalShots'),
-          shotsOnTarget: s('shotsOnTarget'),
-          goals: s('totalGoals'),
-          assists: s('goalAssists'),
-          cards: yellow === null || red === null ? null : yellow + red,
-          fouls: s('foulsCommitted'),
-          foulsSuffered: s('foulsSuffered'),
-        },
-      };
-    });
+    .map((p: any) => ({
+      id: String(p.athlete.id),
+      name: p.athlete.displayName || 'No disponible',
+      starter: Boolean(p.starter),
+      stats: playerCounts(p),
+    }));
   return {
     id,
     name: translateTeamName(comp.team?.displayName || 'No disponible'),

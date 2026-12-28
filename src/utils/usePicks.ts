@@ -11,7 +11,7 @@ const CHECK_MS = 5 * 60 * 1000;
 const MATCH_MS = 105 * 60 * 1000; // no match ends sooner
 
 /** What a pick needs to know about its match, football or NBA. */
-export type PickMatch = Pick<Match, 'id' | 'status' | 'leagueSlug' | 'dateKey' | 'kickoffTime'> & {
+export type PickMatch = Pick<Match, 'id' | 'status' | 'leagueSlug' | 'dateKey' | 'kickoffTime' | 'startTime'> & {
   homeTeam: { name: string };
   awayTeam: { name: string };
 };

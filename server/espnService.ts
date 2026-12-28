@@ -1,4 +1,4 @@
-import { espnJson } from './espnClient.ts';
+import { espnFresh, espnJson } from './espnClient.ts';
 // Football data service (source: ESPN)
 const TEAM_TRANSLATIONS: Record<string, string> = {
   'bayern munich': 'Bayern de Múnich',
@@ -162,6 +162,8 @@ export interface RawEspnMatch {
   status: 'SCHEDULED' | 'LIVE' | 'FINISHED' | 'POSTPONED' | 'CANCELLED' | 'SUSPENDED';
   minute?: number;
   timeDisplay: string;
+  /** Kickoff in Colombia, also once it has started. */
+  startTime: string;
   dateKey: string;
   dateFormatted: string;
   stadium: string | null;
@@ -312,7 +314,7 @@ const summaryCache = new Map<string, { data: any; timestamp: number }>();
 
 // Fetch exact real statistics, lineups and events from match summary endpoint
 export async function fetchRawSummary(leagueSlug: string, eventId: string): Promise<any | null> {
-  return espnJson(`http://site.api.espn.com/apis/site/v2/sports/soccer/${leagueSlug}/summary?event=${eventId}`);
+  return espnFresh(`http://site.api.espn.com/apis/site/v2/sports/soccer/${leagueSlug}/summary?event=${eventId}`);
 }
 
 export async function fetchExactMatchStats(leagueSlug: string, eventId: string) {
@@ -549,6 +551,7 @@ function parseScoreboard(league: League, data: any): RawEspnMatch[] {
         status: matchStatus,
         minute: minuteNum,
         timeDisplay: matchStatus === 'LIVE' ? clockDisplay : matchStatus === 'FINISHED' ? 'Finalizado' : kickoffHours,
+        startTime: kickoffHours,
         dateKey: dateKeyFormatted,
         dateFormatted,
         stadium: comp.venue?.fullName || null,

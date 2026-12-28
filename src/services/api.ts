@@ -1,3 +1,4 @@
+import type { LiveMatch } from '../types/live';
 import type { NbaAnalysis, NbaDayPicks, NbaGame, NbaGameData, NbaRecord } from '../types/nba';
 import {
   BasicMarkets, DayPicks, LeagueReferees, Match, MatchMarkets, MatchPicksResponse, MatchRecord, MatchTrends, RefereeInfo, StandingsGroup,
@@ -54,6 +55,7 @@ function toMatch(raw: any): Match {
     homeScore: raw.homeTeam?.score,
     awayScore: raw.awayTeam?.score,
     kickoffTime: raw.timeDisplay || '',
+    startTime: raw.startTime,
     dateKey: raw.dateKey || '',
     dateFormatted: raw.dateFormatted || '',
     stadium: raw.stadium || null,
@@ -173,6 +175,10 @@ export const fetchNbaDayPicks = (dateKey: string): Promise<NbaDayPicks> =>
 
 export const fetchNbaGameData = (date: string, eventId: string): Promise<NbaGameData> =>
   getJson(`/api/nba/game-data?${new URLSearchParams({ date, eventId })}`);
+
+/** Lineups and players right now. A match that could not be loaded is simply missing from the answer. */
+export const fetchLive = async (matches: { id: string; leagueSlug?: string }[]): Promise<LiveMatch[]> =>
+  (await getJson<{ matches: LiveMatch[] }>(`/api/live?ids=${matches.map((m) => `${m.leagueSlug}:${m.id}`).join()}`)).matches;
 
 export const fetchNbaRecord = async (eventId: string): Promise<NbaRecord | null> =>
   (await getJson<{ record: NbaRecord | null }>(`/api/nba/record?${new URLSearchParams({ eventId })}`)).record;

@@ -69,6 +69,20 @@ async function run(group: Group) {
   bucket.isRunning = false;
 }
 
+const fresh = new Map<string, { data: Promise<any | null>; timestamp: number }>();
+const FRESH_MS = 20 * 1000;
+
+/** The same answer for everybody who asks within a few seconds: the page, the live players and the alerts share it. */
+export function espnFresh(url: string): Promise<any | null> {
+  for (const [key, v] of fresh) if (Date.now() - v.timestamp >= FRESH_MS) fresh.delete(key);
+  const known = fresh.get(url);
+  if (known) return known.data;
+  const data = espnJson(url);
+  fresh.set(url, { data, timestamp: Date.now() });
+  data.catch(() => fresh.delete(url));
+  return data;
+}
+
 /** null when ESPN has nothing for that address. */
 export function espnJson(url: string, lane: Lane = 'core'): Promise<any | null> {
   if (Date.now() < pausedUntil[groupOf(lane)]) return Promise.reject(new EspnPausedError());

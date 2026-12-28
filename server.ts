@@ -30,6 +30,7 @@ if (apiKey) {
 
 import { EspnPausedError, type Lane } from './server/espnClient.ts';
 import { fetchRealMatches, fetchExactMatchStats, fetchMatchesOfDays } from './server/espnService.ts';
+import { fetchLiveMatch } from './server/liveService.ts';
 import { fetchStandings } from './server/standingsService.ts';
 import { fetchBasicMarkets, fetchMatchMarkets, fetchTrendOdds } from './server/marketsService.ts';
 import { fetchLeagueReferees, fetchRecord, fetchTeamHistory } from './server/historyService.ts';
@@ -82,6 +83,17 @@ app.get('/api/football/match-summary', async (req: Request, res: Response) => {
     console.error('Error fetching match summary:', err);
     res.status(500).json({ error: 'Failed to fetch match summary' });
   }
+});
+
+// Endpoint: lineups and every player's numbers right now, for several matches ("por.1:401885352,nba:401910207")
+app.get('/api/live', async (req: Request, res: Response) => {
+  const ids = String(req.query.ids || '').split(',');
+  if (ids.length > 30 || !ids.every((i) => /^[a-z0-9._]+:\d+$/i.test(i))) return res.status(400).json({ error: 'Invalid ids' });
+  const answers = await Promise.allSettled(ids.map((i) => fetchLiveMatch(...(i.split(':') as [string, string]))));
+  const failed = answers.filter((a) => a.status === 'rejected');
+  if (failed.length) console.error(`Live data: ${failed.length} of ${ids.length} not loaded:`, String((failed[0] as PromiseRejectedResult).reason));
+  if (failed.length === ids.length) return res.status(502).json({ error: 'ESPN no responde. Se intenta de nuevo en un momento.' });
+  res.json({ matches: answers.flatMap((a) => (a.status === 'fulfilled' && a.value ? [a.value] : [])) });
 });
 
 // Endpoint: matches of several days, for the search

@@ -9,6 +9,9 @@ import {
 import { average, neededPercent, pooledValues, recent, tally, viewsFor } from '../utils/trends';
 import { pairColors } from '../utils/teamColors';
 import { useFullPage } from '../utils/useFullPage';
+import { useLiveMatch } from '../utils/useLiveMatch';
+import { FollowButton } from './FollowButton';
+import { LivePlayers } from './LivePlayers';
 import { nbaPickMatch, PickMatch, PicksStore } from '../utils/usePicks';
 import { NbaAnalysis } from './NbaAnalysis';
 import { SavePick } from './SavePick';
@@ -354,11 +357,20 @@ const TeamStats: React.FC<SectionProps> = ({ data, match, store }) => {
   );
 };
 
-export const NbaGamePage: React.FC<{ game: NbaGame; date: string; onClose: () => void; store: PicksStore }> = ({ game, date, onClose, store }) => {
+export const NbaGamePage: React.FC<{ game: NbaGame; date: string; onClose: () => void; store: PicksStore }> = ({ game: listed, date, onClose, store }) => {
+  const { live, hasFailed: hasLiveFailed } = useLiveMatch(listed.id, 'nba');
+  // The list may be older than the live data
+  const game: NbaGame =
+    !live || live.state === 'pre' || (live.state === 'post' && !live.isCompleted)
+      ? listed
+      : {
+          ...listed, status: live.state === 'in' ? 'LIVE' : 'FINISHED', detail: live.clock,
+          home: { ...listed.home, score: live.home.score ?? listed.home.score }, away: { ...listed.away, score: live.away.score ?? listed.away.score },
+        };
   const [data, setData] = useState<NbaGameData | null>(null);
   const [error, setError] = useState<string>('');
   const [attempt, setAttempt] = useState<number>(0);
-  const [subject, setSubject] = useState<'players' | 'teams' | 'ai'>('players');
+  const [subject, setSubject] = useState<'live' | 'players' | 'teams' | 'ai'>(listed.status === 'LIVE' || listed.status === 'FINISHED' ? 'live' : 'players');
   useFullPage(onClose);
 
   useEffect(() => {
@@ -375,6 +387,14 @@ export const NbaGamePage: React.FC<{ game: NbaGame; date: string; onClose: () =>
   const isUpcoming = game.status === 'SCHEDULED';
   const colors = pairColors(game.home, game.away);
   const match = nbaPickMatch(game);
+  const hasStarted = game.status === 'LIVE' || game.status === 'FINISHED';
+  const history: ['players' | 'teams' | 'ai', string][] = [
+    ['players', hasStarted ? 'Historial jugadores' : 'Jugadores'], ['teams', hasStarted ? 'Historial equipos' : 'Equipos'],
+    ...(isUpcoming ? [['ai', 'Análisis IA'] as ['ai', string]] : []),
+  ];
+  const tabs: ['live' | 'players' | 'teams' | 'ai', string][] = hasStarted
+    ? [['live', game.status === 'LIVE' ? 'En vivo' : 'Estadísticas'], ...history]
+    : [...history, ['live', 'Alineación']];
 
   return (
     <div role="dialog" aria-modal="true" aria-label={`${game.away.fullName} en casa de ${game.home.fullName}`} className="fixed inset-0 z-50 bg-[#0d1522] text-slate-100 overflow-y-auto overflow-x-hidden">
@@ -383,7 +403,10 @@ export const NbaGamePage: React.FC<{ game: NbaGame; date: string; onClose: () =>
           <button type="button" onClick={onClose} className="flex items-center gap-2 px-2 py-1.5 -ml-1 rounded-lg text-sm font-bold text-slate-200 hover:text-white hover:bg-slate-800 cursor-pointer">
             <ArrowLeft className="w-5 h-5" /> Volver
           </button>
-          <span className="text-xs text-slate-400 truncate">NBA • {game.venue || NOT_AVAILABLE}</span>
+          <span className="flex items-center gap-3 min-w-0">
+            <span className="text-xs text-slate-400 truncate">NBA • {game.venue || NOT_AVAILABLE}</span>
+            {(game.status === 'SCHEDULED' || game.status === 'LIVE') && <FollowButton match={match} />}
+          </span>
         </div>
         <ColorBand colors={colors} />
         <div className="px-3 sm:px-6 py-4 bg-[#162236] border-b border-slate-750 flex items-center gap-3">
@@ -402,34 +425,36 @@ export const NbaGamePage: React.FC<{ game: NbaGame; date: string; onClose: () =>
         </div>
 
         <div className="p-3 sm:p-5">
-          {error ? (
-            <div role="alert" className="bg-[#182337] rounded-xl p-5 border border-amber-600/50 space-y-3 text-sm text-slate-200">
-              <p>{error}</p>
-              <button type="button" onClick={() => setAttempt(attempt + 1)} className="px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold cursor-pointer">
-                Reintentar
-              </button>
-            </div>
-          ) : !data ? (
-            <p role="status" className="bg-[#182337] rounded-xl p-5 border border-slate-750 text-sm text-slate-300">
-              Cargando los últimos partidos de los dos equipos. La primera vez tarda unos segundos...
-            </p>
-          ) : (
-            <div className={isUpcoming ? 'grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_340px] gap-4 items-start' : ''}>
-              <div className="min-w-0 space-y-4">
-                <div role="group" aria-label="Qué ver" className={`grid ${isUpcoming ? 'grid-cols-3 lg:grid-cols-2' : 'grid-cols-2'} gap-1 p-1 rounded-xl bg-[#0f1725]`}>
-                  {/* On phones the analysis is one more tab; on wide screens it is always beside the chart */}
-                  {([['players', 'Jugadores'], ['teams', 'Equipos'], ...(isUpcoming ? [['ai', 'Análisis IA'] as const] : [])] as const).map(([id, label]) => (
-                    <button
-                      key={id}
-                      type="button"
-                      aria-pressed={subject === id}
-                      onClick={() => setSubject(id)}
-                      className={`py-2 rounded-lg text-sm font-bold cursor-pointer ${id === 'ai' ? 'lg:hidden' : ''} ${subject === id ? 'bg-[#0f2442] text-sky-100' : 'text-slate-400 hover:text-white'}`}
-                    >
-                      {label}
-                    </button>
-                  ))}
+          <div className={isUpcoming && data ? 'grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_340px] gap-4 items-start' : ''}>
+            <div className="min-w-0 space-y-4">
+              <div role="group" aria-label="Qué ver" className="flex gap-1 p-1 rounded-xl bg-[#0f1725]">
+                {/* On phones the analysis is one more tab; on wide screens it is always beside the chart */}
+                {tabs.map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    aria-pressed={subject === id}
+                    onClick={() => setSubject(id)}
+                    className={`flex-1 px-1 py-2 rounded-lg text-xs sm:text-sm font-bold cursor-pointer ${id === 'ai' ? 'lg:hidden' : ''} ${subject === id ? 'bg-[#0f2442] text-sky-100' : 'text-slate-400 hover:text-white'}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {subject === 'live' ? (
+                <LivePlayers live={live} hasFailed={hasLiveFailed} match={match} />
+              ) : error ? (
+                <div role="alert" className="bg-[#182337] rounded-xl p-5 border border-amber-600/50 space-y-3 text-sm text-slate-200">
+                  <p>{error}</p>
+                  <button type="button" onClick={() => setAttempt(attempt + 1)} className="px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold cursor-pointer">
+                    Reintentar
+                  </button>
                 </div>
+              ) : !data ? (
+                <p role="status" className="bg-[#182337] rounded-xl p-5 border border-slate-750 text-sm text-slate-300">
+                  Cargando los últimos partidos de los dos equipos. La primera vez tarda unos segundos...
+                </p>
+              ) : (
                 <div className={`space-y-4 ${subject === 'ai' ? 'hidden lg:block' : ''}`}>
                   {subject === 'teams' ? (
                     <TeamStats data={data} match={match} store={store} />
@@ -438,14 +463,14 @@ export const NbaGamePage: React.FC<{ game: NbaGame; date: string; onClose: () =>
                   )}
                   <Averages data={data} />
                 </div>
-              </div>
-              {isUpcoming && (
-                <div className={`min-w-0 ${subject === 'ai' ? '' : 'hidden lg:block'}`}>
-                  <NbaAnalysis data={data} date={date} match={match} store={store} />
-                </div>
               )}
             </div>
-          )}
+            {isUpcoming && data && (
+              <div className={`min-w-0 ${subject === 'ai' ? '' : 'hidden lg:block'}`}>
+                <NbaAnalysis data={data} date={date} match={match} store={store} />
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </div>
