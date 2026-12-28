@@ -248,7 +248,7 @@ export function estimateChance(t: { hits: number; games: number }, odd: number, 
 }
 
 const MIN_DAY_GAMES = 8; // of each team or player
-/** Football picks of the day must be more likely than this. */
+/** Picks of the day, football or NBA, must be more likely than this. */
 export const MIN_ESTIMATE = 0.6;
 
 /** Best market of a match by expected value and by chance, among the likely ones with a positive expected value. */

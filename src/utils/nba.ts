@@ -4,7 +4,7 @@ import type {
   Verdict, VerdictOption,
 } from '../types/nba';
 import type { PickStatus } from '../types/football';
-import { average, estimateChance, isWorthShowing, MAX_ODD, MIN_ODD, neededPercent, percent, pooledValues, recent, scoreOf, tally } from './trends';
+import { average, estimateChance, isWorthShowing, MAX_ODD, MIN_ESTIMATE, MIN_ODD, neededPercent, percent, pooledValues, recent, scoreOf, tally } from './trends';
 
 export const NBA_TEAM_METRICS: { id: NbaMetric; label: string }[] = [
   { id: 'points', label: 'Puntos' },
@@ -314,7 +314,7 @@ export function buildProps(data: NbaGameData): NbaCandidate[] {
 const MIN_DAY_GAMES = 8;
 
 /**
- * Best market of a game by expected value and by chance; only those with a positive expected value.
+ * Best market of a game by expected value and by chance, among the likely ones with a positive expected value.
  * Winner and handicap are left out: past results do not tell how strong the rivals were, and that would invent value.
  */
 export function bestOfGame(data: NbaGameData): { value: NbaDayPick; likely: NbaDayPick } | null {
@@ -323,7 +323,7 @@ export function bestOfGame(data: NbaGameData): { value: NbaDayPick; likely: NbaD
     if (c.games < MIN_DAY_GAMES || !c.odd) return;
     const estimate = estimateChance(c, c.odd, otherOdd);
     const ev = estimate * c.odd - 1;
-    if (ev > 0) picks.push({ ...c, gameId: data.game.id, estimate, ev });
+    if (estimate > MIN_ESTIMATE && ev > 0) picks.push({ ...c, gameId: data.game.id, estimate, ev });
   };
   for (const { playerId, playerName, values, isDoubtful, otherOdd, score, average: avg, ...c } of allProps(data)) {
     if (!isDoubtful) add({ ...c, parts: [{ label: playerName, values }] }, otherOdd);
