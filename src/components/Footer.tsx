@@ -152,6 +152,9 @@ export const Footer: React.FC<FooterProps> = ({
         <div className="mt-8 pt-6 border-t border-slate-800 text-center text-slate-400 text-[11px]">
           © {new Date().getFullYear()} VortexTips. Todos los derechos reservados. Plataforma de analítica deportiva.
         </div>
+        <div className="mt-8 pt-6 border-t border-slate-800 text-center text-slate-400 text-[11px]">
+          By Nicolas Lopez Forero
+        </div>
       </div>
     </footer>
   );
