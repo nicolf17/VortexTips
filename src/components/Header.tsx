@@ -1,6 +1,8 @@
 import React from 'react';
 import { Search, Flame, RefreshCw, Activity } from 'lucide-react';
 import { CountryFlag } from './CountryFlag';
+import { Avatar } from './AccountDialog';
+import type { Account } from '../utils/useAccount';
 import { getTodayTabInfo, getColombiaCurrentTimeStr } from '../utils/dateUtils';
 
 interface HeaderProps {
@@ -10,6 +12,8 @@ interface HeaderProps {
   onOpenSearch: () => void;
   onRefreshData?: () => void;
   isRefreshing?: boolean;
+  /** null when sign in is not configured. */
+  account?: { user: Account | null; onOpen: () => void } | null;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -19,6 +23,7 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenSearch,
   onRefreshData,
   isRefreshing = false,
+  account = null,
 }) => {
   const todayInfo = getTodayTabInfo();
   const [cotTime, setCotTime] = React.useState<string>(getColombiaCurrentTimeStr());
@@ -48,7 +53,7 @@ export const Header: React.FC<HeaderProps> = ({
                 VORTEXTIPS
               </span>
             </div>
-            <p className="text-[11px] text-slate-400 font-medium hidden sm:block">
+            <p className="text-[11px] text-slate-400 font-medium hidden sm:block whitespace-nowrap">
               Partidos, cuotas y estadísticas
             </p>
           </div>
@@ -66,7 +71,7 @@ export const Header: React.FC<HeaderProps> = ({
               key={item.id}
               onClick={() => onChangeModule(item.id)}
               aria-current={activeModule === item.id ? 'page' : undefined}
-              className={`px-3 py-2 rounded-lg transition-colors cursor-pointer ${
+              className={`px-3 py-2 rounded-lg whitespace-nowrap transition-colors cursor-pointer ${
                 activeModule === item.id ? 'bg-[#0f2442] text-sky-100' : 'text-slate-300 hover:text-white hover:bg-slate-800'
               }`}
             >
@@ -81,9 +86,9 @@ export const Header: React.FC<HeaderProps> = ({
           <div className="hidden xl:flex items-center gap-2 text-xs font-medium text-slate-300 bg-[#111D30] border border-slate-750 px-3 py-1.5 rounded-lg">
             <span className="inline-block w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
             <CountryFlag country="Colombia" className="w-4 h-2.5" />
-            <span>{todayInfo.fullDate}</span>
+            <span className="whitespace-nowrap">{todayInfo.fullDate}</span>
             <span className="text-slate-600">|</span>
-            <span className="font-mono text-white font-semibold">{cotTime}</span>
+            <span className="font-mono text-white font-semibold whitespace-nowrap">{cotTime}</span>
           </div>
 
           {/* Refresh Action */}
@@ -104,12 +109,23 @@ export const Header: React.FC<HeaderProps> = ({
             className="flex items-center gap-2.5 px-3.5 py-1.5 text-xs font-medium text-slate-300 bg-[#111D30] hover:bg-slate-800 hover:text-white border border-slate-750 hover:border-slate-600 rounded-lg transition-all shadow-xs cursor-pointer"
           >
             <Search className="w-3.5 h-3.5 text-slate-400" />
-            <span className="hidden sm:inline">Buscar club, liga o árbitro...</span>
+            <span className="hidden sm:inline">Buscar partido</span>
             <span className="sm:hidden">Buscar</span>
             <kbd className="hidden lg:inline-block px-1.5 py-0.5 text-[11px] bg-slate-850 border border-slate-700 rounded text-slate-400 font-mono">
               {/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K'}
             </kbd>
           </button>
+
+          {account && (
+            <button
+              type="button"
+              onClick={account.onOpen}
+              aria-label={account.user ? `Tu cuenta: ${account.user.name}` : 'Iniciar sesión'}
+              className={account.user ? 'rounded-full cursor-pointer shrink-0' : 'px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold cursor-pointer shrink-0'}
+            >
+              {account.user ? <Avatar name={account.user.name} picture={account.user.picture} /> : 'Entrar'}
+            </button>
+          )}
         </div>
       </div>
     </header>

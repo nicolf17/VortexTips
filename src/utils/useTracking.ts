@@ -1,40 +1,16 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { SavedPick } from '../types/football';
 import type { LiveMatch } from '../types/live';
-import { fetchLive } from '../services/api';
-import { formatColombia12h, kickoffAt } from './dateUtils';
-import { lineupText, playerIdOf, progressOf } from './live';
-import { LINEUP_WINDOW_MS, LIVE_MS } from './useLiveMatch';
+import { fetchLive, requestPushTest } from '../services/api';
+import { Alert, alertsOf, buildTracked, FollowedMatch, FollowedPlayer, isInWindow, startOf, TrackedMatch } from './alerts';
+import { formatColombia12h } from './dateUtils';
+import { canPush, needsHomeScreen, saveTracked, subscribe } from './push';
+import { LIVE_MS } from './useLiveMatch';
 import type { PickMatch } from './usePicks';
 
 const STORAGE_KEY = 'vortextips_followed';
 const SENT_KEY = 'vortextips_alerts_sent';
-const HOUR = 3600 * 1000;
-const KEEP_MS = 60 * 24 * HOUR;
-
-export interface FollowedPlayer {
-  id: string;
-  name: string;
-}
-export interface FollowedMatch {
-  id: string;
-  leagueSlug: string;
-  dateKey: string;
-  kickoffTime: string;
-  homeName: string;
-  awayName: string;
-  players: FollowedPlayer[];
-}
-/** A match being followed, by hand or because it has a pending pick. */
-export type TrackedMatch = FollowedMatch & { isFollowed: boolean; picks: SavedPick[] };
-
-export interface Alert {
-  key: string;
-  title: string;
-  body: string;
-  match: TrackedMatch;
-}
-
+const KEEP_MS = 60 * 24 * 3600 * 1000;
 const read = <T,>(key: string): T[] => {
   try {
     const saved = JSON.parse(localStorage.getItem(key) || '[]');
@@ -51,53 +27,12 @@ const write = (key: string, value: unknown) => {
   }
 };
 
-export const startOf = (m: Pick<FollowedMatch, 'dateKey' | 'kickoffTime'>) => kickoffAt(m.dateKey, m.kickoffTime);
+/** A match that ended earlier today is asked for once. */
+const needsData = (m: TrackedMatch, live: LiveMatch | undefined): boolean => live?.state !== 'post' && isInWindow(m, live ? 6 : 24);
 
-/** From the lineups until the end; a match that ended earlier today is asked for once. */
-function needsData(m: TrackedMatch, live: LiveMatch | undefined): boolean {
-  const start = startOf(m);
-  if (start === null || live?.state === 'post') return false;
-  const elapsed = Date.now() - start;
-  return elapsed > -LINEUP_WINDOW_MS && elapsed < (live ? 6 : 24) * HOUR;
-}
-
-function alertsOf(m: TrackedMatch, live: LiveMatch): Alert[] {
-  const teams = `${m.homeName} vs ${m.awayName}`;
-  const found: Alert[] = [];
-  // ESPN may not name the NBA starters until the game is under way
-  if (live.hasLineup && (live.state === 'pre' || (live.leagueSlug === 'nba' && live.state === 'in' && live.period <= 1))) {
-    const players = new Map(m.players.map((p) => [p.id, p.name]));
-    for (const { selection: s } of m.picks) if ('playerId' in s) players.set(s.playerId, s.playerName);
-    const lines = [...players].map(([id, name]) => `${name}: ${lineupText(live, id)}`);
-    found.push({
-      key: `lineup_${m.id}`,
-      title: live.leagueSlug === 'nba' ? 'Quintetos publicados' : 'Alineaciones publicadas',
-      body: [teams, ...lines].join('\n'),
-      match: m,
-    });
-  }
-  if (live.state === 'in') {
-    for (const p of m.picks) {
-      const { status, value } = progressOf(p.selection, live);
-      const playerId = playerIdOf(p.selection);
-      if (status === 'won' || status === 'lost') {
-        found.push({
-          key: `${status}_${p.id}`,
-          title: status === 'won' ? 'Tu pick ya se cumplió' : 'Tu pick ya no se cumple',
-          body: `${p.label}${p.selection.kind === 'btts' ? '' : ` (lleva ${value})`}\n${teams}, ${live.clock}`,
-          match: m,
-        });
-      } else if (playerId && lineupText(live, playerId)?.startsWith('salió')) {
-        found.push({ key: `off_${p.id}`, title: 'Tu jugador salió del partido', body: `${p.label} (lleva ${value ?? 0})\n${teams}, ${live.clock}`, match: m });
-      }
-    }
-  }
-  return found;
-}
-
-export type Permission = 'granted' | 'denied' | 'default' | 'unsupported';
+export type Permission = 'granted' | 'denied' | 'default' | 'unsupported' | 'home-screen';
 const currentPermission = (): Permission =>
-  typeof Notification === 'undefined' || !window.isSecureContext ? 'unsupported' : Notification.permission;
+  needsHomeScreen() ? 'home-screen' : typeof Notification === 'undefined' || !window.isSecureContext ? 'unsupported' : Notification.permission;
 
 function showSystemAlert(a: Pick<Alert, 'key' | 'title' | 'body'>, onClick?: () => void): boolean {
   if (currentPermission() !== 'granted') return false;
@@ -117,6 +52,7 @@ function showSystemAlert(a: Pick<Alert, 'key' | 'title' | 'body'>, onClick?: () 
 
 /** Followed matches and players, their live data, and the alerts they raise while the app is open. */
 export function useTrackingState(picks: SavedPick[], onOpen: (m: TrackedMatch) => void) {
+  const [device, setDevice] = useState<PushSubscription | null>(null);
   const [followed, setFollowed] = useState<FollowedMatch[]>(() =>
     read<FollowedMatch>(STORAGE_KEY).filter((m) => Date.now() - (startOf(m) ?? 0) < KEEP_MS)
   );
@@ -127,22 +63,10 @@ export function useTrackingState(picks: SavedPick[], onOpen: (m: TrackedMatch) =
 
   useEffect(() => write(STORAGE_KEY, followed), [followed]);
 
-  const tracked = useMemo<TrackedMatch[]>(() => {
-    const byId = new Map<string, TrackedMatch>(followed.map((m) => [m.id, { ...m, isFollowed: true, picks: [] }]));
-    for (const p of picks) {
-      if (p.status !== 'PENDING') continue;
-      const match = byId.get(p.matchId) || {
-        id: p.matchId, leagueSlug: p.leagueSlug, dateKey: p.dateKey, kickoffTime: p.kickoffTime,
-        homeName: p.homeName, awayName: p.awayName, players: [], isFollowed: false, picks: [],
-      };
-      match.picks.push(p);
-      byId.set(p.matchId, match);
-    }
-    return [...byId.values()].filter((m) => m.leagueSlug).sort((a, b) => (startOf(a) ?? 0) - (startOf(b) ?? 0));
-  }, [followed, picks]);
+  const tracked = useMemo(() => buildTracked(followed, picks), [followed, picks]);
 
-  const latest = useRef({ tracked, live, onOpen });
-  latest.current = { tracked, live, onOpen };
+  const latest = useRef({ tracked, live, onOpen, device });
+  latest.current = { tracked, live, onOpen, device };
 
   // It keeps going with the tab in the background: that is when an alert is useful
   const isLoading = useRef(false);
@@ -171,7 +95,8 @@ export function useTrackingState(picks: SavedPick[], onOpen: (m: TrackedMatch) =
     if (fresh.length === 0) return;
     for (const a of fresh) {
       sent.current.add(a.key);
-      if (!document.hasFocus()) showSystemAlert(a, () => latest.current.onOpen(a.match));
+      // With a device registered, the server is the one that writes to it
+      if (!latest.current.device && !document.hasFocus()) showSystemAlert(a, () => latest.current.onOpen(a.match));
     }
     write(SENT_KEY, [...sent.current].slice(-300));
     setToasts((prev) => [...prev, ...fresh].slice(-4));
@@ -198,7 +123,26 @@ export function useTrackingState(picks: SavedPick[], onOpen: (m: TrackedMatch) =
     toasts,
     permission,
     askPermission,
-    testAlert: () => showSystemAlert({ key: `test_${Date.now()}`, title: 'Los avisos funcionan', body: 'Así te llegarán las alineaciones y tus picks.' }),
+    /** Alerts reach this device with the app closed. */
+    hasDevice: device !== null,
+    testAlert: async () => {
+      if (device) await requestPushTest(device.endpoint);
+      else showSystemAlert({ key: `test_${Date.now()}`, title: 'Los avisos funcionan', body: 'Así te llegarán las alineaciones y tus picks.' });
+    },
+    /** Keeps this device registered with what it follows. It is not when permission or the server are missing. */
+    connectDevice: async (pushKey: string | null) => {
+      if (!pushKey || currentPermission() !== 'granted' || !canPush()) return setDevice(null);
+      try {
+        const subscription = await subscribe(pushKey);
+        await saveTracked(subscription, latest.current.tracked);
+        setDevice(subscription);
+      } catch (e) {
+        console.error('Device not registered for alerts:', e);
+        setDevice(null);
+      }
+    },
+    followed,
+    setFollowed,
     dismiss: (key: string) => setToasts((prev) => prev.filter((a) => a.key !== key)),
     isFollowed: (id: string) => followed.some((m) => m.id === id),
     isPlayerFollowed: (matchId: string, playerId: string) => Boolean(followed.find((m) => m.id === matchId)?.players.some((p) => p.id === playerId)),

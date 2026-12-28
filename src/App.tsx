@@ -18,7 +18,10 @@ import { getTodayTabInfo, getDynamicDaysCarousel, getColombiaCurrentTimeStr, has
 import { getLeagueMeta } from './utils/leagueUtils';
 import { LIVE_REFRESH_MS } from './utils/useMatchSummary';
 import { usePicks } from './utils/usePicks';
-import { TrackedMatch, TrackingContext, useTrackingState } from './utils/useTracking';
+import { useAccount } from './utils/useAccount';
+import { AccountDialog } from './components/AccountDialog';
+import { TrackedMatch } from './utils/alerts';
+import { TrackingContext, useTrackingState } from './utils/useTracking';
 import { AlertToasts } from './components/AlertToasts';
 import { NbaGamePage } from './components/NbaGamePage';
 import type { NbaGame } from './types/nba';
@@ -171,11 +174,45 @@ export default function App() {
       }
     } catch (e) {
       console.error('Followed match not opened:', e);
-      setOpenError(`No se pudo abrir ${t.homeName} vs ${t.awayName}. Inténtalo de nuevo.`);
+      setActiveModule('picks'); // where the message is shown
+      setOpenError(`No se pudo abrir ${[t.homeName, t.awayName].filter(Boolean).join(' vs ')}. Inténtalo de nuevo.`);
     }
   };
   const picks = usePicks();
   const tracking = useTrackingState(picks.picks, openTracked);
+  const accountStore = useAccount(
+    { picks: picks.picks, followed: tracking.followed, leagues: favoriteLeagues },
+    (change) => {
+      const next = change({ picks: picks.picks, followed: tracking.followed, leagues: favoriteLeagues });
+      picks.setPicks(next.picks);
+      tracking.setFollowed(next.followed);
+      setFavoriteLeagues(next.leagues);
+    }
+  );
+  const [isAccountOpen, setIsAccountOpen] = useState<boolean>(false);
+  const pushKey = accountStore.config?.pushKey ?? null;
+  const accountId = accountStore.account?.sub;
+  useEffect(() => {
+    if (!accountStore.config) return;
+    const timer = setTimeout(() => tracking.connectDevice(pushKey), 1500);
+    return () => clearTimeout(timer);
+  }, [accountStore.config, pushKey, tracking.permission, accountId, tracking.tracked]);
+
+  // An alert opens its match: "?ver=eng.1:123:2026-12-29", or a message when the app was already open
+  const openFromAlert = useRef<(url: string) => void>(() => undefined);
+  openFromAlert.current = (url) => {
+    const [leagueSlug, id, dateKey] = (new URL(url, window.location.origin).searchParams.get('ver') || '').split(':');
+    if (!/^[a-z0-9._]+$/i.test(leagueSlug) || !/^\d+$/.test(id || '') || !/^\d{4}-\d{2}-\d{2}$/.test(dateKey || '')) return;
+    const known = tracking.tracked.find((m) => m.id === id);
+    openTracked(known || { id, leagueSlug, dateKey, kickoffTime: '', homeName: 'el partido', awayName: '', players: [], picks: [], isFollowed: false });
+  };
+  useEffect(() => {
+    openFromAlert.current(window.location.href);
+    if (window.location.search.includes('ver=')) window.history.replaceState(null, '', '/');
+    const onMessage = (e: MessageEvent) => e.data?.type === 'open' && openFromAlert.current(String(e.data.url));
+    navigator.serviceWorker?.addEventListener('message', onMessage);
+    return () => navigator.serviceWorker?.removeEventListener('message', onMessage);
+  }, []);
   const favoriteMatchIds = useMemo(() => [...legacyFavorites, ...tracking.tracked.filter((m) => m.isFollowed).map((m) => m.id)], [legacyFavorites, tracking.tracked]);
 
   // Favourites saved before following existed only had an id: they are completed when their match shows up
@@ -436,6 +473,7 @@ export default function App() {
         onRefreshData={() => loadMatches(selectedDate)}
         isRefreshing={isLoadingMatches}
         onResetToHome={handleResetToHome}
+        account={accountStore.config?.googleClientId ? { user: accountStore.account, onOpen: () => setIsAccountOpen(true) } : null}
       />
 
       {/* Main Container */}
@@ -692,7 +730,7 @@ export default function App() {
           <SearchModule onSelectMatch={openMatch} />
         )}
 
-        {activeModule === 'picks' && <PicksModule store={picks} onOpenMatches={() => handleModuleChange('partidos')} onOpenTracked={openTracked} openError={openError} />}
+        {activeModule === 'picks' && <PicksModule store={picks} onOpenMatches={() => handleModuleChange('partidos')} onOpenTracked={openTracked} openError={openError} isInAccount={Boolean(accountStore.account)} />}
 
         {activeModule === 'nba' && <NbaModule store={picks} />}
         {activeModule === 'mejores' && <BestOfDayModule store={picks} onOpenMatch={openMatch} />}
@@ -752,6 +790,7 @@ export default function App() {
 
       {openedGame && <NbaGamePage key={openedGame.game.id} game={openedGame.game} date={openedGame.date} onClose={() => setOpenedGame(null)} store={picks} />}
       <AlertToasts onOpen={openTracked} />
+      {isAccountOpen && <AccountDialog store={accountStore} onClose={() => setIsAccountOpen(false)} />}
     </div>
     </TrackingContext.Provider>
   );

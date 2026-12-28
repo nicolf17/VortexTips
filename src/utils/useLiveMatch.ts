@@ -1,10 +1,9 @@
 import { useEffect, useState } from 'react';
 import type { LiveMatch } from '../types/live';
 import { fetchLive } from '../services/api';
+import { LINEUP_WINDOW_MS } from './alerts';
 
 export const LIVE_MS = 30 * 1000;
-/** Lineups come out about an hour before; from here on they are looked for. */
-export const LINEUP_WINDOW_MS = 90 * 60 * 1000;
 
 /** The match on screen with its players: every 30 seconds while it is played or about to start. */
 export function useLiveMatch(id: string, leagueSlug: string | undefined) {

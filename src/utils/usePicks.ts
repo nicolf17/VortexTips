@@ -122,6 +122,7 @@ export function usePicks() {
 
   return {
     picks,
+    setPicks,
     add,
     remove: (id: string) => setPicks((prev) => prev.filter((p) => p.id !== id)),
     setStatus: (id: string, status: PickStatus) => update(id, { status, note: undefined }),

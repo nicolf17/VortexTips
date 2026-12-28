@@ -1,9 +1,10 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Bell, ChevronRight, X } from 'lucide-react';
 import { LiveMatch } from '../types/live';
 import { getTodayTabInfo } from '../utils/dateUtils';
 import { columnsOf, findPlayer, lineupText } from '../utils/live';
-import { FollowedPlayer, startOf, TrackedMatch, useTracking } from '../utils/useTracking';
+import { FollowedPlayer, startOf, TrackedMatch } from '../utils/alerts';
+import { useTracking } from '../utils/useTracking';
 import { PickProgressRow } from './PickProgress';
 import { LiveScore } from './Visuals';
 
@@ -69,11 +70,22 @@ const PERMISSION_TEXT = {
   default: 'Activa los avisos para enterarte de las alineaciones aunque estés en otra ventana.',
   denied: 'Los avisos están bloqueados en este navegador. Puedes permitirlos desde el candado de la barra de direcciones; mientras tanto salen dentro de la app.',
   unsupported: 'Este navegador no permite avisos fuera de la app desde esta dirección. Verás los avisos aquí dentro.',
+  'home-screen': 'En iPhone, para recibir avisos toca Compartir y luego “Agregar a inicio”. Después abre VortexTips desde ese icono y activa los avisos.',
 };
+const DEVICE_TEXT = 'Avisos activos en este dispositivo: te llegan las alineaciones y lo que pase con tus picks, aunque la app esté cerrada.';
 
 /** Followed matches of today and the next days, with the players and picks that matter to the user. */
 export const TrackingPanel: React.FC<{ onOpen: (m: TrackedMatch) => void }> = ({ onOpen }) => {
-  const { tracked, live, permission, askPermission, testAlert } = useTracking();
+  const { tracked, live, permission, askPermission, testAlert, hasDevice } = useTracking();
+  const [test, setTest] = useState<string>('');
+  const runTest = async () => {
+    setTest(hasDevice ? 'Cierra la app o bloquea la pantalla: el aviso llega en unos 10 segundos.' : '');
+    try {
+      await testAlert();
+    } catch (e) {
+      setTest(e instanceof Error ? e.message : 'El aviso de prueba no se pudo enviar.');
+    }
+  };
   const today = getTodayTabInfo().dateKey;
   const shown = tracked
     .filter((m) => m.dateKey >= today || live[m.id]?.state === 'in')
@@ -82,9 +94,9 @@ export const TrackingPanel: React.FC<{ onOpen: (m: TrackedMatch) => void }> = ({
     <section aria-label="Seguimiento" className="space-y-3">
       <h3 className="font-bold text-white text-base">Seguimiento</h3>
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#141f33] px-4 py-3 text-xs text-slate-300">
-        <p className="flex items-start gap-2 flex-1 min-w-56"><Bell className="w-4 h-4 shrink-0 text-sky-300" /> {PERMISSION_TEXT[permission]}</p>
+        <p className="flex items-start gap-2 flex-1 min-w-56"><Bell className="w-4 h-4 shrink-0 text-sky-300" /> <span>{hasDevice ? DEVICE_TEXT : PERMISSION_TEXT[permission]}{test && <strong role="status" className="block mt-1 text-white">{test}</strong>}</span></p>
         {permission === 'default' && <button type="button" onClick={askPermission} className="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-bold cursor-pointer">Activar avisos</button>}
-        {permission === 'granted' && <button type="button" onClick={testAlert} className="px-3 py-1.5 rounded-lg border border-slate-600 hover:bg-slate-800 text-slate-100 font-semibold cursor-pointer">Probar aviso</button>}
+        {permission === 'granted' && <button type="button" onClick={runTest} className="px-3 py-1.5 rounded-lg border border-slate-600 hover:bg-slate-800 text-slate-100 font-semibold cursor-pointer">Probar aviso</button>}
       </div>
       {shown.length === 0 ? (
         <p className="rounded-xl bg-[#111D30] border border-slate-750 p-5 text-sm text-slate-300">

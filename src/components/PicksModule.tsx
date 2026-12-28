@@ -4,7 +4,7 @@ import { PickStatus, SavedPick } from '../types/football';
 import { formatOdd, NOT_AVAILABLE } from '../utils/format';
 import { average } from '../utils/trends';
 import { PicksStore } from '../utils/usePicks';
-import { TrackedMatch } from '../utils/useTracking';
+import { TrackedMatch } from '../utils/alerts';
 import { TrackingPanel } from './TrackingPanel';
 
 const STATUS: Record<PickStatus, { label: string; icon: React.ReactNode; style: string }> = {
@@ -36,7 +36,7 @@ const Tile: React.FC<{ label: string; value: string; note: string }> = ({ label,
   </div>
 );
 
-export const PicksModule: React.FC<{ store: PicksStore; onOpenMatches: () => void; onOpenTracked: (m: TrackedMatch) => void; openError: string }> = ({ store, onOpenMatches, onOpenTracked, openError }) => {
+export const PicksModule: React.FC<{ store: PicksStore; onOpenMatches: () => void; onOpenTracked: (m: TrackedMatch) => void; openError: string; isInAccount: boolean }> = ({ store, onOpenMatches, onOpenTracked, openError, isInAccount }) => {
   const { picks, remove, setStatus } = store;
   const s = summarize(picks);
   const sources = (['ia', 'manual'] as const)
@@ -48,7 +48,7 @@ export const PicksModule: React.FC<{ store: PicksStore; onOpenMatches: () => voi
       <div>
         <h2 className="text-lg sm:text-xl font-bold text-white">Mis picks</h2>
         <p className="text-sm text-slate-300 mt-1">
-          Se marcan solos al terminar el partido, mientras la app esté abierta. Se guardan en este navegador.
+          Se marcan solos al terminar el partido, mientras la app esté abierta. {isInAccount ? 'Se guardan en tu cuenta.' : 'Se guardan en este navegador.'}
         </p>
       </div>
 

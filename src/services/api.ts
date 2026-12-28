@@ -1,4 +1,7 @@
 import type { LiveMatch } from '../types/live';
+import type { TrackedMatch } from '../utils/alerts';
+import type { SyncItems } from '../utils/sync';
+import type { Account } from '../utils/useAccount';
 import type { NbaAnalysis, NbaDayPicks, NbaGame, NbaGameData, NbaRecord } from '../types/nba';
 import {
   BasicMarkets, DayPicks, LeagueReferees, Match, MatchMarkets, MatchPicksResponse, MatchRecord, MatchTrends, RefereeInfo, StandingsGroup,
@@ -192,6 +195,26 @@ export async function requestNbaAnalysis(date: string, eventId: string): Promise
   if (!res.ok) throw new Error((await res.json().catch(() => null))?.error || 'No se pudo cargar el análisis.');
   return res.json();
 }
+
+async function postJson<T>(url: string, body: unknown = {}): Promise<T> {
+  // keepalive: a last change is still sent when the app is being closed (browsers allow it up to 64 KB)
+  const text = JSON.stringify(body);
+  const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: text, keepalive: text.length < 50000 });
+  if (!res.ok) throw new Error((await res.json().catch(() => null))?.error || 'No se pudo completar. Inténtalo de nuevo.');
+  return res.json();
+}
+
+/** What this installation offers (null when not configured) and who is signed in. */
+export const fetchAccount = (): Promise<{ googleClientId: string | null; pushKey: string | null; account: Account | null }> => getJson('/api/account');
+export const signInWithGoogle = async (credential: string): Promise<Account> =>
+  (await postJson<{ account: Account }>('/api/account/google', { credential })).account;
+export const signOutAccount = () => postJson('/api/account/sign-out');
+export const deleteAccountData = () => postJson('/api/account/delete-data');
+export const syncAccount = async (items: SyncItems): Promise<SyncItems> => (await postJson<{ items: SyncItems }>('/api/account/sync', { items })).items;
+
+export const savePushDevice = (subscription: PushSubscriptionJSON, tracked: TrackedMatch[]) => postJson('/api/push/device', { subscription, tracked });
+export const forgetPushDevice = (endpoint: string) => postJson('/api/push/forget', { endpoint });
+export const requestPushTest = (endpoint: string) => postJson('/api/push/test', { endpoint });
 
 export const fetchReferees = (leagueSlug: string): Promise<LeagueReferees> =>
   getJson(`/api/football/referees?leagueSlug=${encodeURIComponent(leagueSlug)}`);

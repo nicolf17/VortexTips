@@ -1,0 +1,166 @@
+// Alerts with the app closed: a clock (QStash) calls the server every two minutes, and it writes to each device.
+import { createHash, randomBytes, timingSafeEqual } from 'crypto';
+import webpush, { type PushSubscription } from 'web-push';
+import { alertsOf, buildTracked, isInWindow, type Alert, type TrackedMatch } from '../src/utils/alerts.ts';
+import type { LiveMatch } from '../src/types/live.ts';
+import { savedDataOf } from './accountService.ts';
+import { fetchLiveMatch } from './liveService.ts';
+import { hasStore, once, redis, toEntries } from './store.ts';
+
+const SITE = process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : null;
+const CLOCK_TOKEN = process.env.QSTASH_TOKEN;
+const CLOCK_URL = (process.env.QSTASH_URL || 'https://qstash.upstash.io').replace(/\/$/, '');
+const EVERY = '*/2 * * * *'; // 720 calls a day; the free plan has 1,000
+
+export const hasPush = Boolean(hasStore && CLOCK_TOKEN && SITE);
+
+const MAX_DEVICES = 500;
+const MAX_MATCHES = 30;
+const DEVICES = 'devices';
+// Only real push services: the server must not call any address a visitor sends
+const PUSH_HOSTS = /^(fcm\.googleapis\.com|([\w-]+\.)*push\.services\.mozilla\.com|([\w-]+\.)*notify\.windows\.com|([\w-]+\.)*push\.apple\.com)$/;
+
+interface Device {
+  subscription: PushSubscription;
+  /** The account signed in on it: its saved data is used instead of `tracked`. */
+  sub: string | null;
+  tracked: TrackedMatch[];
+}
+
+const vapid = () => once('vapid', () => webpush.generateVAPIDKeys());
+export const pushKey = async (): Promise<string | null> => (hasPush ? (await vapid()).publicKey : null);
+
+const clockSecret = () => once('clock_secret', () => randomBytes(32).toString('hex'));
+export async function isClock(authorization: string | undefined): Promise<boolean> {
+  if (!hasPush) return false;
+  const [given, expected] = [authorization || '', `Bearer ${await clockSecret()}`].map((t) => createHash('sha256').update(t).digest());
+  return timingSafeEqual(given, expected);
+}
+
+/** Starts the clock the first time somebody asks for alerts. */
+async function ensureClock() {
+  const wanted = `${SITE} ${EVERY}`;
+  const [current] = await redis(['GET', 'clock']);
+  if (current === wanted) return;
+  const res = await fetch(`${CLOCK_URL}/v2/schedules/${SITE}/api/push/tick`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${CLOCK_TOKEN}`,
+      'Upstash-Cron': EVERY,
+      'Upstash-Schedule-Id': 'vortextips-alerts',
+      'Upstash-Retries': '0',
+      'Upstash-Forward-Authorization': `Bearer ${await clockSecret()}`,
+    },
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!res.ok) throw new Error(`The clock could not be started: ${res.status} ${(await res.text()).slice(0, 200)}`);
+  await redis(['SET', 'clock', wanted]);
+}
+
+const idOf = (endpoint: string) => createHash('sha256').update(endpoint).digest('hex').slice(0, 32);
+
+function readSubscription(s: any): PushSubscription | null {
+  try {
+    const url = new URL(s.endpoint);
+    if (url.protocol !== 'https:' || url.port || !PUSH_HOSTS.test(url.hostname) || s.endpoint.length > 1000) return null;
+    if (![s.keys.p256dh, s.keys.auth].every((k) => typeof k === 'string' && /^[\w-]{10,200}=*$/.test(k))) return null;
+    return { endpoint: s.endpoint, keys: { p256dh: s.keys.p256dh, auth: s.keys.auth } };
+  } catch {
+    return null;
+  }
+}
+const isTracked = (m: any): m is TrackedMatch =>
+  /^\d+$/.test(m?.id) && /^[a-z0-9._]+$/i.test(m.leagueSlug) && Array.isArray(m.players) && Array.isArray(m.picks);
+
+/** Saves a device and what it follows. false when it is not acceptable. */
+export async function saveDevice(subscription: unknown, tracked: unknown, sub: string | null): Promise<boolean> {
+  const valid = readSubscription(subscription);
+  if (!valid || !Array.isArray(tracked) || tracked.length > 100 || !tracked.every(isTracked)) return false;
+  const id = idOf(valid.endpoint);
+  const [isKnown, count] = await redis(['HEXISTS', DEVICES, id], ['HLEN', DEVICES]);
+  if (!isKnown && count >= MAX_DEVICES) throw new Error('Too many devices');
+  const device: Device = { subscription: valid, sub, tracked: sub ? [] : tracked };
+  await redis(['HSET', DEVICES, id, JSON.stringify(device)]);
+  await ensureClock();
+  return true;
+}
+
+export const forgetDevice = (endpoint: string) => redis(['HDEL', DEVICES, idOf(endpoint)], ['DEL', `sent:${idOf(endpoint)}`]);
+
+/** true when it was delivered to the push service. A device that no longer exists is forgotten. */
+async function send(subscription: PushSubscription, message: { title: string; body: string; tag: string; url: string }): Promise<boolean> {
+  try {
+    await webpush.sendNotification(subscription, JSON.stringify(message), {
+      TTL: 3600, urgency: 'high', timeout: 10000, vapidDetails: { subject: SITE!, ...(await vapid()) },
+    });
+    return true;
+  } catch (err: any) {
+    console.error('Alert not delivered:', err?.statusCode || String(err));
+    if (err?.statusCode === 404 || err?.statusCode === 410) await forgetDevice(subscription.endpoint);
+    return false;
+  }
+}
+
+/** A few seconds later, so that there is time to close the app. */
+export async function sendTest(endpoint: string): Promise<boolean> {
+  const [saved] = await redis(['HGET', DEVICES, idOf(endpoint)]);
+  if (!saved) return false;
+  await new Promise((resolve) => setTimeout(resolve, 8000));
+  return send(JSON.parse(saved).subscription, {
+    title: 'Los avisos funcionan', body: 'Así te llegarán las alineaciones y tus picks, aunque la app esté cerrada.', tag: 'test', url: '/',
+  });
+}
+
+const messageOf = (a: Alert) => ({ title: a.title, body: a.body, tag: a.key, url: `/?ver=${a.match.leagueSlug}:${a.match.id}:${a.match.dateKey}` });
+
+/** One round: looks at the matches somebody is waiting for and tells each device what is new. */
+export async function runClock(): Promise<{ devices: number; matches: number; sent: number }> {
+  const devices = toEntries((await redis(['HGETALL', DEVICES]))[0]) as [string, Device][];
+  const users = new Map<string, TrackedMatch[]>();
+  for (const sub of new Set(devices.flatMap(([, d]) => (d.sub ? [d.sub] : [])))) {
+    const { followed, picks } = await savedDataOf(sub);
+    users.set(sub, buildTracked(followed, picks));
+  }
+  const waiting = devices.map(([id, device]) => ({
+    id, device, matches: ((device.sub ? users.get(device.sub) : device.tracked) || []).filter((m) => isTracked(m) && isInWindow(m)),
+  }));
+  const wanted = new Map(waiting.flatMap((w) => w.matches.map((m) => [m.id, m] as const)));
+  const ids = [...wanted.keys()];
+  const over = ids.length ? (await redis(['MGET', ...ids.map((id) => `over:${id}`)]))[0] : [];
+  const due = ids.filter((_, i) => !over[i]).slice(0, MAX_MATCHES);
+
+  const live = new Map<string, LiveMatch>();
+  await Promise.all(
+    due.map(async (id) => {
+      try {
+        const match = await fetchLiveMatch(wanted.get(id)!.leagueSlug, id);
+        if (match) live.set(id, match);
+      } catch (err) {
+        console.error(`Match ${id} not loaded for alerts:`, String(err));
+      }
+    })
+  );
+
+  let sent = 0;
+  await Promise.all(
+    waiting.map(async ({ id, device, matches }) => {
+      for (const m of matches) {
+        const now = live.get(m.id);
+        if (!now) continue;
+        try {
+          for (const alert of alertsOf(m, now)) {
+            const [isNew] = await redis(['SADD', `sent:${id}`, alert.key], ['EXPIRE', `sent:${id}`, 5 * 24 * 3600]);
+            if (!isNew) continue;
+            if (await send(device.subscription, messageOf(alert))) sent++;
+            else await redis(['SREM', `sent:${id}`, alert.key]); // tried again in the next round
+          }
+        } catch (err) {
+          console.error(`Alerts of ${m.id} failed:`, String(err));
+        }
+      }
+    })
+  );
+  const ended = [...live.values()].filter((m) => m.state === 'post').map((m) => ['SET', `over:${m.id}`, 1, 'EX', 2 * 24 * 3600]);
+  await redis(...ended);
+  return { devices: devices.length, matches: due.length, sent };
+}

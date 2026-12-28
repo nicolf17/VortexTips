@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
-import { Alert, TrackedMatch, useTracking } from '../utils/useTracking';
+import { Alert, TrackedMatch } from '../utils/alerts';
+import { useTracking } from '../utils/useTracking';
 
 const SECONDS = 12;
 

@@ -12,7 +12,7 @@ const app = express();
 const port = 3000;
 const isProduction = process.env.NODE_ENV === 'production';
 
-app.use(express.json());
+app.use(express.json({ limit: '1mb' }));
 
 // Initialize Google GenAI client
 const apiKey = process.env.GEMINI_API_KEY;
@@ -30,6 +30,7 @@ if (apiKey) {
 
 import { EspnPausedError, type Lane } from './server/espnClient.ts';
 import { fetchRealMatches, fetchExactMatchStats, fetchMatchesOfDays } from './server/espnService.ts';
+import { accountRoutes } from './server/accountRoutes.ts';
 import { fetchLiveMatch } from './server/liveService.ts';
 import { fetchStandings } from './server/standingsService.ts';
 import { fetchBasicMarkets, fetchMatchMarkets, fetchTrendOdds } from './server/marketsService.ts';
@@ -39,6 +40,8 @@ import { fetchNbaDayPicks, fetchNbaGameData, fetchNbaGames, fetchNbaRecord } fro
 import { buildProps, buildVerdicts } from './src/utils/nba.ts';
 import type { NbaAnalysis, NbaGameData } from './src/types/nba.ts';
 import type { AiPick, DayPicks, MatchPicksResponse, MatchTrends, TrendCandidate } from './src/types/football.ts';
+
+app.use(accountRoutes);
 
 // Health check
 app.get('/api/health', (_req: Request, res: Response) => {
