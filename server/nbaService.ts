@@ -8,6 +8,7 @@ import { espnFresh, espnJson, type Lane } from './espnClient.ts';
 import { bestOfGame, NBA_SAMPLE } from '../src/utils/nba.ts';
 import { toNumber } from './historyService.ts';
 import { createRecords } from './recordStore.ts';
+import { rememberPicks } from './pickHistoryService.ts';
 import { createReview } from './reviewService.ts';
 import { fetchProps, isCoherent, ofType, teamIdOf } from './marketsService.ts';
 
@@ -336,7 +337,11 @@ export async function fetchNbaGameData(
 
 const reviewDay = createReview('NBA picks', async (g: NbaGame, date) => {
   const data = await fetchNbaGameData(date, g.id, 'background', true);
-  return { best: data && bestOfGame(data), hasPlayerOdds: Boolean(data?.playerLines.length) };
+  const best = data && bestOfGame(data);
+  await rememberPicks({
+    matchId: g.id, sport: 'nba', leagueSlug: 'nba', league: 'NBA', homeName: g.home.name, awayName: g.away.name, dateKey: g.dateKey, startsAt: Date.parse(g.startsAt),
+  }, best);
+  return { best, hasPlayerOdds: Boolean(data?.playerLines.length) };
 });
 
 /** Best market of every upcoming game of a day. */

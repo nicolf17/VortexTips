@@ -10,6 +10,7 @@ import { nbaPickMatch, PickMatch, PicksStore } from '../utils/usePicks';
 import { CandidateFacts } from './AiPicks';
 import { chartOf, Estimate, noPlayerOdds, Order, OrderSwitch, RULE } from './FeaturedParts';
 import { NbaGamePage } from './NbaGamePage';
+import { PickHistory } from './PickHistory';
 import { PickCase } from './PickCase';
 import { SavePick } from './SavePick';
 import { ColorBand, MiniBars, PlayerPhoto, TeamCrest } from './Visuals';
@@ -103,6 +104,7 @@ export const BestOfDayModule: React.FC<{ store: PicksStore; onOpenMatch: (m: Mat
   const [dateKey, setDateKey] = useState<string>(getTodayTabInfo().dateKey);
   const [order, setOrder] = useState<Order>('value');
   const [sport, setSport] = useState<Sport | 'all'>('all');
+  const [view, setView] = useState<'picks' | 'history'>('picks');
   const [openGame, setOpenGame] = useState<NbaGame | null>(null);
   const [matches, trends, games, nbaPicks] = [useDayMatches(dateKey), useDayTrends(dateKey), useDayGames(dateKey), useNbaDayPicks(dateKey)];
   const football = useMemo(() => joinSport<DayPick, Match>(matches, trends), [matches.data, matches.error, trends.data, trends.error]);
@@ -155,10 +157,26 @@ export const BestOfDayModule: React.FC<{ store: PicksStore; onOpenMatch: (m: Mat
     <div className="space-y-4 w-full">
       <div>
         <h2 className="text-lg sm:text-xl font-bold text-white">Mejores del día</h2>
-        <p className="text-sm text-slate-300 mt-1">La mejor opción de cada partido de fútbol y NBA, con {RULE[order]}.</p>
+        <p className="text-sm text-slate-300 mt-1">
+          {view === 'picks' ? `La mejor opción de cada partido de fútbol y NBA, con ${RULE[order]}.` : 'Cómo les ha ido a los picks que ha dado la app.'}
+        </p>
       </div>
 
-      <div role="group" aria-label="Día" className="flex items-center gap-2 overflow-x-auto no-scrollbar">
+      <div role="group" aria-label="Vista" className="flex gap-1 p-1 rounded-xl bg-[#0f1725] sm:max-w-xs">
+        {([['picks', 'Del día'], ['history', 'Historial']] as const).map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            aria-pressed={view === id}
+            onClick={() => setView(id)}
+            className={`flex-1 px-3 py-2 rounded-lg text-sm font-bold cursor-pointer ${view === id ? 'bg-[#17365f] text-white' : 'text-slate-400 hover:text-white'}`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {view === 'picks' && <div role="group" aria-label="Día" className="flex items-center gap-2 overflow-x-auto no-scrollbar">
         {days.map((d) => (
           <button
             key={d.dateKey}
@@ -173,7 +191,7 @@ export const BestOfDayModule: React.FC<{ store: PicksStore; onOpenMatch: (m: Mat
             <span className="block text-sm font-bold mt-0.5">{d.label}</span>
           </button>
         ))}
-      </div>
+      </div>}
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div role="group" aria-label="Deporte" className="flex gap-1 p-1 rounded-lg bg-[#0f1725]">
@@ -191,6 +209,8 @@ export const BestOfDayModule: React.FC<{ store: PicksStore; onOpenMatch: (m: Mat
         </div>
         <OrderSwitch value={order} onChange={setOrder} />
       </div>
+
+      {view === 'history' ? <PickHistory order={order} sport={sport} /> : <>
 
       {loading.length > 0 && (
         <p role="status" className="flex items-center gap-2 rounded-xl bg-[#141f33] px-4 py-3 text-sm text-slate-300">
@@ -227,6 +247,7 @@ export const BestOfDayModule: React.FC<{ store: PicksStore; onOpenMatch: (m: Mat
         El estimado mezcla los últimos 10 partidos con lo que dice la cuota; el EV es la ganancia media esperada si fuera exacto: no es
         seguro. Cuotas de DraftKings (vía ESPN): compáralas con las de tu casa.
       </p>
+      </>}
 
       {openGame && <NbaGamePage key={openGame.id} game={openGame} date={dateKey} onClose={() => setOpenGame(null)} store={store} />}
     </div>

@@ -1,5 +1,6 @@
 import type { Dated } from '../utils/useData';
 import type { LiveMatch } from '../types/live';
+import type { HistoryAnswer } from '../utils/history';
 import type { TrackedMatch } from '../utils/alerts';
 import type { SyncItems } from '../utils/sync';
 import type { Account } from '../utils/useAccount';
@@ -157,6 +158,9 @@ export const fetchMatchTrends = (match: Match): Promise<MatchTrends> =>
 /** Best markets among the main matches of a day. */
 export const fetchDayTrends = (dateKey: string): Promise<DayPicks> =>
   getJson(shared('/api/football/day-trends', { date: dateKey }));
+
+/** The picks of the app and how they did. */
+export const fetchPickHistory = (): Promise<HistoryAnswer> => getJson(shared('/api/pick-history', {}));
 
 export const fetchMatchRecord = async (leagueSlug: string, eventId: string): Promise<MatchRecord | null> =>
   (await getJson<{ record: MatchRecord | null }>(`/api/football/match-record?${new URLSearchParams({ leagueSlug, eventId })}`)).record;

@@ -30,6 +30,8 @@ if (apiKey) {
 
 import { EspnPausedError, type Lane } from './server/espnClient.ts';
 import { fetchRealMatches, fetchExactMatchStats, fetchMatchesOfDays } from './server/espnService.ts';
+import { fetchPickHistory, rememberPicks } from './server/pickHistoryService.ts';
+import { getTodayTabInfo, kickoffAt } from './src/utils/dateUtils.ts';
 import { createReview } from './server/reviewService.ts';
 import { accountRoutes } from './server/accountRoutes.ts';
 import { fetchLiveMatch } from './server/liveService.ts';
@@ -53,6 +55,7 @@ const SHARED: Record<string, [number, number]> = {
   '/api/football/day-trends': [600, 1800],
   '/api/nba/day-picks': [600, 1800],
   '/api/football/matches-of-days': [120, 1800],
+  '/api/pick-history': [300, 1800],
 };
 app.use((req: Request, res: Response, next) => {
   const shared = SHARED[req.path];
@@ -239,11 +242,16 @@ app.get('/api/football/match-trends', async (req: Request, res: Response) => {
 const MAX_DAY_TRENDS = 20;
 const TOP_LEAGUES = ['UCL', 'COL', 'EPL', 'ESP', 'ITA', 'GER', 'FRA', 'LIB', 'POR', 'BRA', 'ARG', 'LMX'];
 type DayMatch = Awaited<ReturnType<typeof fetchRealMatches>>[number];
-const reviewDay = createReview('Trends', async (m: DayMatch) =>
-  bestOfMatch(
+const reviewDay = createReview('Trends', async (m: DayMatch) => {
+  const best = bestOfMatch(
     m.id, await loadTrends(m.leagueSlug, m.id, m.homeTeam.id, m.awayTeam.id, true, 'background'), m.odds, m.homeTeam.name, m.awayTeam.name, m.awayTeam.id
-  )
-);
+  );
+  await rememberPicks({
+    matchId: m.id, sport: 'football', leagueSlug: m.leagueSlug, league: m.league, homeName: m.homeTeam.name, awayName: m.awayTeam.name, dateKey: m.dateKey,
+    startsAt: kickoffAt(m.dateKey, m.startTime) ?? 0,
+  }, best);
+  return best;
+});
 
 async function loadDayTrends(date: string): Promise<DayPicks> {
   const rank = (code: string) => (TOP_LEAGUES.includes(code) ? TOP_LEAGUES.indexOf(code) : 99);
@@ -346,6 +354,37 @@ app.get('/api/nba/record', async (req: Request, res: Response) => {
     console.error('Error fetching NBA record:', err);
     sendFailure(res, err);
   }
+});
+
+// ---- History of the app's picks ----
+app.get('/api/pick-history', async (_req: Request, res: Response) => {
+  try {
+    res.json(await fetchPickHistory());
+  } catch (err) {
+    console.error('Error fetching the pick history:', err);
+    sendFailure(res, err);
+  }
+});
+
+// Vercel calls this every morning (vercel.json), so that the days nobody opens the app count too
+const DAILY_MS = 35 * 1000; // leaves time for the results within the 60 seconds of the function
+app.get('/api/pick-history/daily', async (req: Request, res: Response) => {
+  if (process.env.CRON_SECRET && req.headers.authorization !== `Bearer ${process.env.CRON_SECRET}`) return res.status(401).json({ error: 'Unauthorized' });
+  const until = Date.now() + DAILY_MS;
+  const today = getTodayTabInfo().dateKey;
+  const review = async (load: () => Promise<{ reviewed: number; isPartial?: boolean }>) => {
+    try {
+      let answer = await load();
+      while (answer.isPartial && Date.now() < until) answer = await load();
+      return answer.reviewed;
+    } catch (err) {
+      console.error('Daily review failed:', err);
+      return null;
+    }
+  };
+  const [football, nba] = await Promise.all([review(() => loadDayTrends(today)), review(() => fetchNbaDayPicks(today))]);
+  const history = await fetchPickHistory().catch((err) => void console.error('Daily results failed:', err));
+  res.set('Cache-Control', 'no-store').json({ football, nba, pending: history ? history.summaries.value.all.pending : null });
 });
 
 // ---- AI endpoints ----

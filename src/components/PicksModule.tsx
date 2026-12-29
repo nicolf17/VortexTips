@@ -14,6 +14,12 @@ const STATUS: Record<PickStatus, { label: string; icon: React.ReactNode; style: 
   VOID: { label: 'Anulado', icon: <Minus className="w-3.5 h-3.5" />, style: 'text-slate-300 border-slate-600 bg-slate-800' },
 };
 
+export const StatusBadge: React.FC<{ status: PickStatus }> = ({ status }) => (
+  <span className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-xs font-bold shrink-0 ${STATUS[status].style}`}>
+    {STATUS[status].icon} {STATUS[status].label}
+  </span>
+);
+
 const money = (v: number) => `${v > 0 ? '+' : ''}${v.toLocaleString('es-CO', { maximumFractionDigits: 2 })}`;
 
 function summarize(picks: SavedPick[]) {
@@ -28,7 +34,7 @@ function summarize(picks: SavedPick[]) {
   return { decided: decided.length, won, needed, withOdd: withOdd.length, wonWithOdd, amount, profit };
 }
 
-const Tile: React.FC<{ label: string; value: string; note: string }> = ({ label, value, note }) => (
+export const Tile: React.FC<{ label: string; value: string; note: string }> = ({ label, value, note }) => (
   <div className="bg-[#111D30] rounded-xl border border-slate-750 p-4">
     <p className="text-xs text-slate-400">{label}</p>
     <p className="text-xl font-bold text-white mt-1">{value}</p>
@@ -90,7 +96,6 @@ export const PicksModule: React.FC<{ store: PicksStore; onOpenMatches: () => voi
           )}
           <ul className="space-y-2">
             {picks.map((p) => {
-              const status = STATUS[p.status];
               return (
                 <li key={p.id} className="bg-[#111D30] rounded-xl border border-slate-750 p-4 space-y-2">
                   <div className="flex items-start justify-between gap-3">
@@ -100,9 +105,7 @@ export const PicksModule: React.FC<{ store: PicksStore; onOpenMatches: () => voi
                         {p.homeName} vs {p.awayName} • {p.dateKey.split('-').reverse().join('/')}
                       </p>
                     </div>
-                    <span className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-xs font-bold shrink-0 ${status.style}`}>
-                      {status.icon} {status.label}
-                    </span>
+                    <StatusBadge status={p.status} />
                   </div>
                   <p className="text-xs text-slate-300">
                     Cuota {p.odd ? formatOdd(p.odd) : NOT_AVAILABLE.toLowerCase()}
