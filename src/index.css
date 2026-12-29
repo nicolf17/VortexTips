@@ -102,6 +102,13 @@
   animation: pulseSubtle 2.5s cubic-bezier(0.4, 0, 0.6, 1) infinite;
 }
 
+/* iPhone zooms the page when a focused field has text under 16px. Outside the layers so it wins over text-sm */
+@media (pointer: coarse) {
+  input, select, textarea {
+    font-size: 16px;
+  }
+}
+
 /* Movement only where something changed */
 @keyframes barGrow {
   from { transform: scaleY(0); }
