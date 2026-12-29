@@ -1,6 +1,6 @@
 import type { PickArgument, TrendCandidate } from './football';
 
-export type NbaBase = 'points' | 'rebounds' | 'assists' | 'threes' | 'steals' | 'blocks' | 'turnovers';
+export type NbaBase = 'points' | 'rebounds' | 'assists' | 'threes' | 'steals' | 'blocks' | 'turnovers' | 'shotsTried' | 'threesTried' | 'freeThrowsTried';
 /** Combined markets: points + rebounds + assists, and so on. */
 export type NbaMetric = NbaBase | 'pra' | 'pr' | 'pa' | 'ra' | 'sb';
 export type NbaCounts = Record<NbaBase, number | null>;

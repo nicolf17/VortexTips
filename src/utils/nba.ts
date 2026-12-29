@@ -25,12 +25,17 @@ export const NBA_PLAYER_METRICS: { id: NbaMetric; label: string }[] = [
   { id: 'ra', label: 'Reb + Ast' },
   ...NBA_TEAM_METRICS.slice(4, 6),
   { id: 'sb', label: 'Robos + Tapones' },
+  { id: 'shotsTried', label: 'Tiros intentados' },
+  { id: 'threesTried', label: 'Triples intentados' },
+  { id: 'freeThrowsTried', label: 'Tiros libres intentados' },
+  NBA_TEAM_METRICS[6],
 ];
 
 export const NBA_NOUN: Record<NbaMetric, string> = {
   points: 'puntos', rebounds: 'rebotes', assists: 'asistencias', threes: 'triples', steals: 'robos', blocks: 'tapones',
   turnovers: 'pérdidas', pra: 'puntos + rebotes + asistencias', pr: 'puntos + rebotes', pa: 'puntos + asistencias',
   ra: 'rebotes + asistencias', sb: 'robos + tapones',
+  shotsTried: 'tiros intentados', threesTried: 'triples intentados', freeThrowsTried: 'tiros libres intentados',
 };
 
 const COMBOS: Partial<Record<NbaMetric, (keyof NbaCounts)[]>> = {

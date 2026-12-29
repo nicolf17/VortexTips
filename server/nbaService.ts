@@ -19,7 +19,7 @@ const GAMES_CACHE_MS = 12 * 1000;
 const DETAIL_CACHE_MS = 10 * 60 * 1000;
 const LIST_CACHE_MS = 2 * 3600 * 1000;
 
-const records = createRecords<NbaRecord>('nba-v1', 3000);
+const records = createRecords<NbaRecord>('nba-v2', 3000);
 
 /** Answers kept for a while; a failed one is forgotten so the next request tries again. */
 const answers = new Map<string, { data: Promise<any>; timestamp: number }>();
@@ -103,6 +103,7 @@ export const fetchNbaGames = (date: string): Promise<NbaGame[]> =>
 
 // ---- History ----
 const made = (text: unknown) => toNumber(String(text ?? '').split('-')[0]); // "9-35" -> 9
+const tried = (text: unknown) => toNumber(String(text ?? '').split('-')[1]); // "9-35" -> 35
 
 /** What an NBA player has done in a game, from their row in the box score. */
 export function playerLine(a: any, keys: string[]): { minutes: number | null; fouls: number | null; stats: NbaCounts } {
@@ -118,6 +119,9 @@ export function playerLine(a: any, keys: string[]): { minutes: number | null; fo
       steals: toNumber(s('steals')),
       blocks: toNumber(s('blocks')),
       turnovers: toNumber(s('turnovers')),
+      shotsTried: tried(s('fieldGoalsMade-fieldGoalsAttempted')),
+      threesTried: tried(s('threePointFieldGoalsMade-threePointFieldGoalsAttempted')),
+      freeThrowsTried: tried(s('freeThrowsMade-freeThrowsAttempted')),
     },
   };
 }
@@ -146,6 +150,9 @@ export function parseTeam(data: any, side: 'home' | 'away'): (NbaRecordTeam & { 
     steals: toNumber(stat('steals')),
     blocks: toNumber(stat('blocks')),
     turnovers: toNumber(stat('totalTurnovers') ?? stat('turnovers')),
+    shotsTried: tried(stat('fieldGoalsMade-fieldGoalsAttempted')),
+    threesTried: tried(stat('threePointFieldGoalsMade-threePointFieldGoalsAttempted')),
+    freeThrowsTried: tried(stat('freeThrowsMade-freeThrowsAttempted')),
   };
   return { id, name: comp.team?.name || comp.team?.displayName || 'No disponible', abbr: comp.team?.abbreviation || '', stats, players };
 }
