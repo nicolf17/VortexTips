@@ -1,6 +1,8 @@
 node_modules/
 build/
 dist/
+/server.js
+.cache/
 coverage/
 .DS_Store
 *.log
@@ -8,4 +10,3 @@ coverage/
 !.env.example
 .aistudio/artifacts/brain/7613fd81-9ace-46f5-86c1-d871348b974d/.tempmediaStorage/
 public/assets/aistudio/
-server.js

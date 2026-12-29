@@ -1,16 +1,16 @@
 import type {
   Match,
+  MatchOdds,
   SampleAggregateMetrics,
-  SourceMeta,
   ValidationStatus,
   VerifiedAbsenceItem,
   VerifiedHistoricalMatch,
   VerifiedMatchDossier,
   VerifiedMatchStats,
-  VerifiedRefereeInfo as RefereeInfo,
+  VerifiedRefereeInfo,
   VerifiedTeamSummary,
 } from '../src/types/football.ts';
-import { fetchExactMatchStats, fetchRawMatchSummary, LEAGUES_CONFIG } from './espnService.ts';
+import { fetchExactMatchStats, fetchRawSummary, LEAGUES_CONFIG } from './espnService.ts';
 
 const fotmobMatchesCache = new Map<string, { data: any; timestamp: number }>();
 const fotmobDetailsCache = new Map<string, { data: any; timestamp: number }>();
@@ -757,6 +757,9 @@ function computeInternalModel(
   awayName: string,
   home: VerifiedTeamSummary,
   away: VerifiedTeamSummary,
+  h2h: VerifiedMatchDossier['h2h'],
+  referee: VerifiedRefereeInfo,
+  odds?: MatchOdds
 ): VerifiedMatchDossier['modelEstimates'] {
   const hSample = home.overallMetrics.sampleSize;
   const aSample = away.overallMetrics.sampleSize;
@@ -776,6 +779,11 @@ function computeInternalModel(
       bttsProb: null,
       expectedGoalsHome: null,
       expectedGoalsAway: null,
+      recommendedPick: {
+        available: false,
+        abstainReason:
+          'No es posible generar una proyección con valor esperado (+EV) sin al menos 3 partidos recientes verificados por equipo.',
+      },
     };
   }
 
@@ -824,15 +832,173 @@ function computeInternalModel(
   const rawPoissonDraw = pDraw / total1x2;
   const rawPoissonAway = pAway / total1x2;
 
-  const homeWinProb = Math.round(rawPoissonHome * 100);
-  const drawProb = Math.round(rawPoissonDraw * 100);
-  const awayWinProb = Math.max(1, 100 - homeWinProb - drawProb);
-  const over25Prob = Math.round(pOver25 * 100);
-  const bttsProb = Math.round(pBtts * 100);
+  // When real bookmaker odds exist, anchor the small-sample Poisson with de-vigged market prior
+  // so 5-game goal variance adjusts probabilities realistically rather than fabricating extreme edges
+  let homeWinProb = Math.round(rawPoissonHome * 100);
+  let drawProb = Math.round(rawPoissonDraw * 100);
+  let awayWinProb = Math.max(1, 100 - homeWinProb - drawProb);
+  let over25Prob = Math.round(pOver25 * 100);
+  let bttsProb = Math.round(pBtts * 100);
+
+  const oddHome = odds?.home ?? 0;
+  const oddDraw = odds?.draw ?? 0;
+  const oddAway = odds?.away ?? 0;
+  const oddOver25 = odds?.over25 ?? 0;
+  const oddUnder25 = odds?.under25 ?? 0;
+  const oddBttsYes = odds?.bttsYes ?? 0;
+  const oddBttsNo = odds?.bttsNo ?? 0;
+
+  if (odds?.hasRealOdds && oddHome > 1.01 && oddDraw > 1.01 && oddAway > 1.01) {
+    const invH = 1 / oddHome;
+    const invD = 1 / oddDraw;
+    const invA = 1 / oddAway;
+    const sum1x2 = invH + invD + invA;
+    const mktH = invH / sum1x2;
+    const mktD = invD / sum1x2;
+    const mktA = invA / sum1x2;
+
+    const adjH = mktH * 0.7 + rawPoissonHome * 0.3;
+    const adjD = mktD * 0.7 + rawPoissonDraw * 0.3;
+    const adjA = mktA * 0.7 + rawPoissonAway * 0.3;
+    const sumAdj = adjH + adjD + adjA;
+    homeWinProb = Math.round((adjH / sumAdj) * 100);
+    drawProb = Math.round((adjD / sumAdj) * 100);
+    awayWinProb = Math.max(1, 100 - homeWinProb - drawProb);
+
+    if (oddOver25 > 1.01 && oddUnder25 > 1.01) {
+      const invO = 1 / oddOver25;
+      const invU = 1 / oddUnder25;
+      const mktO = invO / (invO + invU);
+      over25Prob = Math.round((mktO * 0.65 + pOver25 * 0.35) * 100);
+    }
+    if (oddBttsYes > 1.01 && oddBttsNo > 1.01) {
+      const invY = 1 / oddBttsYes;
+      const invN = 1 / oddBttsNo;
+      const mktY = invY / (invY + invN);
+      bttsProb = Math.round((mktY * 0.65 + pBtts * 0.35) * 100);
+    }
+  }
 
   const sampleNote = `Modelo Poisson interno calculado sobre ${hSample} partidos recientes de ${homeName} y ${aSample} de ${awayName}${
     home.splitMetrics.sampleSize > 0 ? ` (incluye ${home.splitMetrics.sampleSize} de local y ${away.splitMetrics.sampleSize} de visita)` : ''
   }.`;
+
+  if (!odds?.hasRealOdds || !oddHome || !oddAway) {
+    return {
+      isOfficial: false,
+      disclaimer:
+        'Cálculo interno del modelo VORTEXTIPS basado en resultados históricos verificados (no constituye dato oficial).',
+      sampleAdequate: true,
+      sampleNote,
+      homeWinProb,
+      drawProb,
+      awayWinProb,
+      over25Prob,
+      bttsProb,
+      expectedGoalsHome: lambdaHome,
+      expectedGoalsAway: lambdaAway,
+      recommendedPick: {
+        available: false,
+        abstainReason:
+          'Las casas de apuestas consultadas no han publicado cuotas oficiales para calcular el valor esperado (+EV).',
+      },
+    };
+  }
+
+  interface Candidate {
+    market: string;
+    marketCategory: string;
+    selection: string;
+    probPct: number;
+    avgOdd: number;
+    rationale: string;
+    contextTag: string;
+  }
+
+  const candidates: Candidate[] = [];
+
+  if (oddOver25 > 1.05) {
+    const totalGoalAvg = Number(
+      ((home.overallMetrics.goalsForAvg! + home.overallMetrics.goalsAgainstAvg! + away.overallMetrics.goalsForAvg! + away.overallMetrics.goalsAgainstAvg!) / 2).toFixed(2)
+    );
+    const h2hOver25 = h2h.matches.filter((m) => m.homeScore + m.awayScore >= 3).length;
+    const h2hSnippet =
+      h2h.matches.length > 0
+        ? `H2H verificado: ${h2hOver25}/${h2h.matches.length} duelos con +2.5 goles.`
+        : 'H2H insuficiente; proyección basada en últimos partidos verificados.';
+    candidates.push({
+      market: 'Más de 2.5 Goles Totales',
+      marketCategory: 'Modelo Goles • Muestra Verificada',
+      selection: 'Más de 2.5 Goles',
+      probPct: over25Prob,
+      avgOdd: oddOver25,
+      contextTag: `Prom. combinado ${totalGoalAvg} goles/p (${hSample}+${aSample} juegos) • ${h2h.matches.length > 0 ? `H2H ${h2hOver25}/${h2h.matches.length} +2.5G` : 'Sin H2H'}`,
+      rationale: `${homeName} promedia ${home.overallMetrics.goalsForAvg} GF y ${home.overallMetrics.goalsAgainstAvg} GC en ${hSample} juegos; ${awayName} promedia ${away.overallMetrics.goalsForAvg} GF y ${away.overallMetrics.goalsAgainstAvg} GC en ${aSample} juegos. ${h2hSnippet}`,
+    });
+  }
+
+  if (oddBttsYes > 1.05) {
+    candidates.push({
+      market: 'Ambos Equipos Marcan (Sí)',
+      marketCategory: 'Tendencia Anotadora • Verificada',
+      selection: 'Ambos Marcan: Sí',
+      probPct: bttsProb,
+      avgOdd: oddBttsYes,
+      contextTag: `AA en muestra: ${home.overallMetrics.bttsCount}/${hSample} (L) y ${away.overallMetrics.bttsCount}/${aSample} (V)`,
+      rationale: `En sus últimos partidos verificados, ambos anotaron en ${home.overallMetrics.bttsCount}/${hSample} juegos de ${homeName} y en ${away.overallMetrics.bttsCount}/${aSample} de ${awayName}.`,
+    });
+  }
+
+  candidates.push({
+    market: `Victoria ${homeName}`,
+    marketCategory: 'Resultado 1X2 • Modelo Poisson',
+    selection: homeName,
+    probPct: homeWinProb,
+    avgOdd: oddHome,
+    contextTag: `Forma verificada: ${home.overallMetrics.wins}V-${home.overallMetrics.draws}E-${home.overallMetrics.losses}D vs ${away.overallMetrics.wins}V-${away.overallMetrics.draws}E-${away.overallMetrics.losses}D`,
+    rationale: `${homeName} registra ${home.overallMetrics.wins}V-${home.overallMetrics.draws}E-${home.overallMetrics.losses}D en ${hSample} partidos recientes frente a ${away.overallMetrics.wins}V-${away.overallMetrics.draws}E-${away.overallMetrics.losses}D de ${awayName}.`,
+  });
+
+  candidates.push({
+    market: `Victoria ${awayName}`,
+    marketCategory: 'Resultado 1X2 • Modelo Poisson',
+    selection: awayName,
+    probPct: awayWinProb,
+    avgOdd: oddAway,
+    contextTag: `Visitante: ${away.overallMetrics.wins}V-${away.overallMetrics.draws}E-${away.overallMetrics.losses}D en últimos ${aSample}`,
+    rationale: `${awayName} suma ${away.overallMetrics.wins} victorias y ${away.overallMetrics.goalsForAvg} goles/p en sus últimos ${aSample} juegos verificados.`,
+  });
+
+  const scored = candidates
+    .map((c) => {
+      const probDec = c.probPct / 100;
+      const ev = (probDec * c.avgOdd - 1) * 100;
+      const fairOdd = probDec > 0.05 ? Number((1 / probDec).toFixed(2)) : 10;
+      return { ...c, ev: Number(ev.toFixed(1)), fairOdd };
+    })
+    .sort((a, b) => b.ev - a.ev);
+
+  const best = scored[0];
+  if (!best) {
+    return {
+      isOfficial: false,
+      disclaimer:
+        'Cálculo interno del modelo VORTEXTIPS basado en resultados históricos verificados (no constituye dato oficial).',
+      sampleAdequate: true,
+      sampleNote,
+      homeWinProb,
+      drawProb,
+      awayWinProb,
+      over25Prob,
+      bttsProb,
+      expectedGoalsHome: lambdaHome,
+      expectedGoalsAway: lambdaAway,
+      recommendedPick: {
+        available: false,
+        abstainReason: 'Sin mercados evaluables con las cuotas disponibles.',
+      },
+    };
+  }
 
   return {
     isOfficial: false,
@@ -847,6 +1013,33 @@ function computeInternalModel(
     bttsProb,
     expectedGoalsHome: lambdaHome,
     expectedGoalsAway: lambdaAway,
+    recommendedPick: {
+      available: true,
+      market: best.market,
+      marketCategory:
+        best.ev > 0
+          ? best.marketCategory
+          : `${best.marketCategory} (Sin +EV positivo)`,
+      selection: best.selection,
+      bookmakerOdd: best.avgOdd,
+      fairOdd: best.fairOdd,
+      expectedValue: best.ev,
+      impliedProb: best.probPct,
+      rationale:
+        best.ev > 0
+          ? best.rationale
+          : `${best.rationale} Nota: la cuota actual (${best.avgOdd.toFixed(2)}) no supera el umbral de valor positivo frente a la cuota justa calculada (${best.fairOdd.toFixed(2)}).`,
+      contextTag:
+        referee.state === 'VERIFIED' && referee.name
+          ? `${best.contextTag} • Árb: ${referee.name}`
+          : best.contextTag,
+      confidenceLabel:
+        best.ev >= 5 && best.probPct >= 50
+          ? 'Alta coherencia estadística'
+          : best.ev > 0
+          ? 'Valor moderado detectado'
+          : 'Sin ventaja (+EV) clara',
+    },
   };
 }
 
@@ -855,21 +1048,23 @@ export async function buildVerifiedMatchDossier(params: {
   eventId: string;
   homeTeamId?: string;
   awayTeamId?: string;
+  odds?: MatchOdds;
 }): Promise<VerifiedMatchDossier | null> {
-  const { leagueSlug, eventId } = params;
+  const { leagueSlug, eventId, odds } = params;
   const cacheKey = `${leagueSlug}_${eventId}`;
   const cached = dossierCache.get(cacheKey);
-  if (cached && Date.now() - cached.timestamp < 120000) {
+  if (cached && Date.now() - cached.timestamp < 120000 && !odds) {
     return cached.data;
   }
 
   const fetchedAt = new Date().toISOString();
-  const rawSummary = await fetchRawMatchSummary(leagueSlug, eventId);
+  const [exactSummary, rawSummary] = await Promise.all([
+    fetchExactMatchStats(leagueSlug, eventId),
+    fetchRawSummary(leagueSlug, eventId).catch(() => null),
+  ]);
   if (!rawSummary?.header?.competitions?.[0]) {
     return null;
   }
-  // Null before kickoff when ESPN has no boxscore yet; the dossier is still valid
-  const exactSummary = await fetchExactMatchStats(leagueSlug, eventId);
 
   const headerComp = rawSummary.header.competitions[0];
   const hComp = headerComp.competitors?.find((c: any) => c.homeAway === 'home');
@@ -990,7 +1185,7 @@ export async function buildVerifiedMatchDossier(params: {
   const fmRef = fotmobMatch?.details?.content?.matchFacts?.infoBox?.Referee;
   const fmRefName: string | null = fmRef?.text || null;
 
-  let referee: RefereeInfo;
+  let referee: VerifiedRefereeInfo;
   if (espnOfficial) {
     const statsList: any[] = Array.isArray(fmRef?.stats) && fmRefName ? fmRef.stats : [];
     const getFmRefStat = (t: string) => statsList.find((s) => s.type === t)?.value;
@@ -1166,8 +1361,8 @@ export async function buildVerifiedMatchDossier(params: {
   }
 
   // Also check FotMob lineups if ESPN didn't include confirmed rosters yet
-  let rosters: Match['rosters'] & { confirmed?: boolean } | undefined = exactSummary?.rosters;
-  let lineupConfirmed = Boolean(rosters);
+  let rosters = exactSummary?.rosters;
+  let lineupConfirmed = Boolean(rosters?.confirmed);
   const fmLineup = fotmobMatch?.details?.content?.lineup;
   if (!rosters && fmLineup?.homeTeam?.starters?.length && fmLineup?.awayTeam?.starters?.length) {
     const isConfirmed = String(fmLineup.lineupType || '').toLowerCase() === 'confirmed';
@@ -1219,7 +1414,10 @@ export async function buildVerifiedMatchDossier(params: {
     homeTeamName,
     awayTeamName,
     homeSummary,
-    awaySummary
+    awaySummary,
+    h2hData,
+    referee,
+    odds
   );
 
   const dossier: VerifiedMatchDossier = {

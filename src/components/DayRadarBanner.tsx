@@ -1,134 +1,144 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Flame, ChevronRight } from 'lucide-react';
-import { Match, VerifiedMatchDossier } from '../types/football';
-import { fetchMatchDossier } from '../services/api';
+import { ChevronRight, Flame } from 'lucide-react';
+import { DayPick, DayPicks, Match } from '../types/football';
+import { fetchDayTrends } from '../services/api';
 import { getLeagueMeta } from '../utils/leagueUtils';
 import { getDynamicDaysCarousel, getTodayTabInfo, formatColombia12h } from '../utils/dateUtils';
+import { pairColors } from '../utils/teamColors';
+import { PicksStore } from '../utils/usePicks';
+import { CandidateFacts } from './AiPicks';
 import { CountryFlag } from './CountryFlag';
+import { chartOf, Estimate, Order, ORDERS, OrderSwitch } from './FeaturedParts';
+import { OtherPicks } from './OtherPicks';
+import { SavePick } from './SavePick';
+import { ColorBand, MiniBars, TeamCrest } from './Visuals';
 
 interface DayRadarBannerProps {
   selectedDate?: string;
-  onOpenRadarAnalysis: (match: Match) => void;
+  onOpenMatch: (match: Match) => void;
   matches?: Match[];
+  store: PicksStore;
 }
 
-const RADAR_SIZE = 4;
-const LEAGUE_PRIORITY = ['UCL', 'COL', 'EPL', 'ESP', 'ITA', 'GER', 'LIB'];
-const priorityOf = (match: Match) => {
-  const index = LEAGUE_PRIORITY.indexOf(match.leagueCode);
-  return index === -1 ? LEAGUE_PRIORITY.length : index;
-};
+const OTHERS_SHOWN = 3;
+type Pick = { match: Match; best: DayPick };
 
-const Estimate: React.FC<{ label: string; value: number | null }> = ({ label, value }) => (
-  <div className="flex items-center justify-between gap-2 text-xs">
-    <span className="text-slate-300 truncate">{label}</span>
-    <strong className="font-mono text-white">{value === null ? 'N/D' : `${value}%`}</strong>
-  </div>
-);
-
-const RadarEstimates: React.FC<{ match: Match; dossier: VerifiedMatchDossier | null | undefined }> = ({
-  match,
-  dossier,
-}) => {
-  if (dossier === undefined) return <p className="text-xs text-slate-400">Consultando datos verificados...</p>;
-  if (!dossier) return <p className="text-xs text-slate-400">Datos verificados no disponibles.</p>;
-  const { modelEstimates: model, home, away, h2h } = dossier;
-  if (!model.sampleAdequate) return <p className="text-xs text-slate-400">{model.sampleNote}</p>;
+const MatchLine: React.FC<{ match: Match }> = ({ match: m }) => {
+  const league = getLeagueMeta(m.league, m.leagueCode);
   return (
-    <div className="space-y-1.5">
-      <Estimate label={match.homeTeam.name} value={model.homeWinProb} />
-      <Estimate label="Empate" value={model.drawProb} />
-      <Estimate label={match.awayTeam.name} value={model.awayWinProb} />
-      <Estimate label="Más de 2.5 goles" value={model.over25Prob} />
-      <Estimate label="Ambos marcan" value={model.bttsProb} />
-      <p className="text-[11px] text-slate-400 pt-1">
-        Muestra: {home.overallMetrics.sampleSize} y {away.overallMetrics.sampleSize} partidos • {h2h.matches.length} H2H
-      </p>
-    </div>
+    <span className="flex items-center gap-1.5 text-xs text-slate-400 min-w-0">
+      <CountryFlag country={league.country} leagueCode={m.leagueCode} icon={league.icon} className="w-4 h-2.5 shrink-0" />
+      <span className="truncate">{league.shortName} • {formatColombia12h(m.kickoffTime)}</span>
+    </span>
   );
 };
 
-export const DayRadarBanner: React.FC<DayRadarBannerProps> = ({ selectedDate, onOpenRadarAnalysis, matches = [] }) => {
+/** The best market of the day in full, and the next ones in a line each. All above the minimum estimated chance. */
+export const DayRadarBanner: React.FC<DayRadarBannerProps> = ({ selectedDate, onOpenMatch, matches = [], store }) => {
   const day = getDynamicDaysCarousel().find((d) => d.label === selectedDate) || getTodayTabInfo();
-
-  const radarMatches = useMemo(
-    () =>
-      matches
-        .filter((m) => m.dateKey === day.dateKey && m.status === 'SCHEDULED' && m.leagueSlug)
-        .sort((a, b) => priorityOf(a) - priorityOf(b) || a.id.localeCompare(b.id))
-        .slice(0, RADAR_SIZE),
-    [matches, day.dateKey]
-  );
-
-  // undefined = still loading, null = could not be verified
-  const [dossiers, setDossiers] = useState<Record<string, VerifiedMatchDossier | null>>({});
+  const [trends, setTrends] = useState<DayPicks | null>(null);
+  const [order, setOrder] = useState<Order>('value');
+  const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const hasUpcoming = matches.some((m) => m.dateKey === day.dateKey && m.status === 'SCHEDULED');
 
   useEffect(() => {
-    const controller = new AbortController();
-    radarMatches.forEach((match) => {
-      fetchMatchDossier(match.leagueSlug!, match.id, controller.signal).then((dossier) => {
-        if (!controller.signal.aborted) setDossiers((prev) => ({ ...prev, [match.id]: dossier }));
-      });
-    });
-    return () => controller.abort();
-  }, [radarMatches]);
+    if (!hasUpcoming) return;
+    let cancelled = false;
+    setTrends(null);
+    setState('loading');
+    fetchDayTrends(day.dateKey)
+      .then((t) => {
+        if (cancelled) return;
+        setTrends(t);
+        setState('ready');
+      })
+      .catch(() => !cancelled && setState('error'));
+    return () => {
+      cancelled = true;
+    };
+  }, [day.dateKey, hasUpcoming]);
 
-  if (radarMatches.length === 0) return null;
+  const picks = useMemo<Pick[]>(
+    () =>
+      (trends?.[order] || []).flatMap((best) => {
+        const match = matches.find((m) => m.id === best.matchId && m.dateKey === day.dateKey && m.status === 'SCHEDULED');
+        return match ? [{ match, best }] : [];
+      }),
+    [matches, day.dateKey, trends, order]
+  );
+
+  if (!hasUpcoming) return null;
+  if (picks.length === 0) {
+    return (
+      <p role="status" className="flex items-center gap-2 rounded-2xl bg-[#141f33] px-4 py-3.5 text-sm text-slate-300">
+        <Flame className={`w-4 h-4 text-sky-400 shrink-0 ${state === 'loading' ? 'animate-pulse' : ''}`} />
+        {state === 'loading'
+          ? 'Buscando las mejores opciones del día. Puede tardar un minuto...'
+          : state === 'error'
+            ? 'No se pudieron calcular las tendencias del día.'
+            : 'Ningún mercado revisado de este día supera el 60% estimado con valor a favor.'}
+      </p>
+    );
+  }
+
+  const [{ match, best }, ...others] = picks;
+  const colors = pairColors(match.homeTeam, match.awayTeam);
+  const s = best.selection;
+  const chart = chartOf(s);
 
   return (
-    <div className="bg-[#172032] rounded-2xl border border-slate-750 shadow-sm p-4 sm:p-5 mb-6 text-slate-100">
-      <div className="flex items-center gap-3 pb-4 border-b border-slate-750">
-        <div className="w-10 h-10 rounded-xl bg-[#0c1f38] border border-sky-500/40 flex items-center justify-center shrink-0">
-          <Flame className="w-5 h-5 text-sky-400" />
-        </div>
-        <div>
-          <h2 className="text-base sm:text-lg font-bold text-white tracking-tight">
-            Radar de la Jornada • {day.dayName} ({day.label})
-          </h2>
-          <p className="text-xs text-slate-400 font-medium">
-            Estimaciones del modelo a partir de resultados recientes verificados. No son recomendaciones de apuesta.
-          </p>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3.5 mt-4">
-        {radarMatches.map((match) => {
-          const league = getLeagueMeta(match.league, match.leagueCode);
-          return (
-            <div
-              key={match.id}
-              className="bg-[#1a2436] rounded-xl border border-slate-700/80 p-4 flex flex-col justify-between gap-3"
-            >
-              <div>
-                <div className="flex items-center justify-between gap-2 text-[11px] text-slate-400 font-medium">
-                  <span className="flex items-center gap-1.5 truncate">
-                    <CountryFlag
-                      country={league.country}
-                      leagueCode={match.leagueCode}
-                      icon={league.icon}
-                      className="w-4 h-2.5 shadow-2xs"
-                    />
-                    <span className="truncate">{league.shortName}</span>
-                  </span>
-                  <span className="font-mono shrink-0">{formatColombia12h(match.kickoffTime)}</span>
-                </div>
-                <h3 className="font-bold text-white text-sm mt-1 mb-3">
-                  {match.homeTeam.name} vs {match.awayTeam.name}
-                </h3>
-                <RadarEstimates match={match} dossier={dossiers[match.id]} />
-              </div>
-              <button
-                type="button"
-                onClick={() => onOpenRadarAnalysis(match)}
-                className="w-full py-2 px-3 bg-[#0e2747] hover:bg-[#153866] border border-sky-500/50 text-sky-100 rounded-lg text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                <span>Ver Análisis Estadístico</span>
-                <ChevronRight className="w-3.5 h-3.5" />
-              </button>
+    <section aria-label="Tendencia destacada" className="rounded-2xl bg-[#141f33] overflow-hidden">
+      <ColorBand colors={colors} />
+      <div className={others.length > 0 ? 'lg:grid lg:grid-cols-[minmax(0,1fr)_320px]' : ''}>
+        <div className="p-4 sm:p-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="flex items-center gap-1.5 text-sm font-bold text-sky-200">
+              <Flame className="w-4 h-4 text-sky-400" /> {ORDERS.find((o) => o.id === order)!.title}
+            </h2>
+            <OrderSwitch value={order} onChange={setOrder} />
+          </div>
+          <div className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-5 md:gap-8 md:items-center">
+            <div className="min-w-0">
+              <span className="flex items-center gap-3">
+                <TeamCrest key={match.homeTeam.id} src={match.homeTeam.logo} color={colors[0]} fallback={match.homeTeam.shortName} className="w-14 h-14 sm:w-16 sm:h-16" />
+                <TeamCrest key={match.awayTeam.id} src={match.awayTeam.logo} color={colors[1]} fallback={match.awayTeam.shortName} className="w-14 h-14 sm:w-16 sm:h-16" />
+                <span className="min-w-0 text-sm text-slate-300 leading-snug">{match.homeTeam.name}<br />{match.awayTeam.name}<MatchLine match={match} /></span>
+              </span>
+              <span className="block mt-4 mb-1 text-xl sm:text-2xl font-extrabold text-white leading-tight">{best.label}</span>
+              <CandidateFacts candidate={best} />
+              <Estimate pick={best} />
             </div>
-          );
-        })}
+            <div className="flex gap-5 min-w-0">
+              {best.parts.filter((p) => p.values?.length).map((p) => <MiniBars key={`${best.label}${p.label}`} label={p.label} values={p.values!} {...chart} className="h-24 lg:h-64" />)}
+            </div>
+          </div>
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+            <SavePick key={`${match.id}${best.label}`} match={match} selection={s} tally={best} odd={best.odd} source="manual" store={store} />
+            <button type="button" onClick={() => onOpenMatch(match)} className="flex items-center gap-1 text-xs font-bold text-sky-300 hover:text-sky-200 cursor-pointer">
+              Ver partido <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+        {others.length > 0 && (
+          <OtherPicks
+            store={store}
+            items={others.slice(0, OTHERS_SHOWN).map(({ match: m, best: b }) => ({
+              id: `${m.id}${b.label}`, label: b.label, match: m, selection: b.selection, pick: b, onOpen: () => onOpenMatch(m),
+              heading: (
+                <>
+                  <MatchLine match={m} />
+                  <span className="block mt-0.5 text-xs text-slate-300 truncate">{m.homeTeam.name} vs {m.awayTeam.name}</span>
+                </>
+              ),
+            }))}
+          />
+        )}
       </div>
-    </div>
+      <p className="px-4 sm:px-6 py-3 border-t border-slate-750 text-[11px] text-slate-400">
+        Solo opciones con más de 60% estimado y valor a favor. El estimado mezcla los últimos 10 partidos con lo que dice la cuota; el EV
+        es la ganancia media esperada si fuera exacto: no es seguro.{' '}
+        {trends!.reviewed < trends!.upcoming && `Se revisaron ${trends!.reviewed} de ${trends!.upcoming} partidos por jugar, los de las ligas principales.`}
+      </p>
+    </section>
   );
 };

@@ -2,7 +2,7 @@ import 'dotenv/config';
 import express, { Request, Response } from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { GoogleGenAI } from '@google/genai';
+import { GoogleGenAI, ThinkingLevel } from '@google/genai';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -12,7 +12,7 @@ const app = express();
 const port = 3000;
 const isProduction = process.env.NODE_ENV === 'production';
 
-app.use(express.json());
+app.use(express.json({ limit: '1mb' }));
 
 // Initialize Google GenAI client
 const apiKey = process.env.GEMINI_API_KEY;
@@ -28,15 +28,27 @@ if (apiKey) {
   });
 }
 
-import { fetchRealMatches, fetchExactMatchStats } from './server/espnService.ts';
-import { buildVerifiedMatchDossier } from './server/dossierService.ts';
+import { EspnPausedError, type Lane } from './server/espnClient.ts';
+import { fetchRealMatches, fetchExactMatchStats, fetchMatchesOfDays } from './server/espnService.ts';
+import { accountRoutes } from './server/accountRoutes.ts';
+import { fetchLiveMatch } from './server/liveService.ts';
+import { fetchStandings } from './server/standingsService.ts';
+import { fetchBasicMarkets, fetchMatchMarkets, fetchTrendOdds } from './server/marketsService.ts';
+import { fetchLeagueReferees, fetchRecord, fetchTeamHistory } from './server/historyService.ts';
+import { bestOfMatch, buildCandidates, isWorthShowing, neededPercent, percent } from './src/utils/trends.ts';
+import { fetchNbaDayPicks, fetchNbaGameData, fetchNbaGames, fetchNbaRecord } from './server/nbaService.ts';
+import { buildProps, buildVerdicts } from './src/utils/nba.ts';
+import type { NbaAnalysis, NbaGameData } from './src/types/nba.ts';
+import type { AiPick, DayPicks, MatchPicksResponse, MatchTrends, TrendCandidate } from './src/types/football.ts';
+
+app.use(accountRoutes);
 
 // Health check
 app.get('/api/health', (_req: Request, res: Response) => {
   res.json({ status: 'ok', hasAiKey: Boolean(apiKey) });
 });
 
-// Endpoint: Fetch matches from the ESPN scoreboards
+// Endpoint: matches of a day from the ESPN scoreboards
 app.get('/api/football/real-matches', async (req: Request, res: Response) => {
   try {
     const dateQuery = typeof req.query.date === 'string' ? req.query.date : undefined;
@@ -44,7 +56,7 @@ app.get('/api/football/real-matches', async (req: Request, res: Response) => {
     res.json({
       success: true,
       count: matches.length,
-      source: 'ESPN Scoreboards',
+      source: 'ESPN',
       timestamp: new Date().toISOString(),
       matches,
     });
@@ -76,153 +88,490 @@ app.get('/api/football/match-summary', async (req: Request, res: Response) => {
   }
 });
 
-// Endpoint: Verified match dossier (form, standings, H2H, referee, absences, internal model)
-app.get('/api/football/match-dossier', async (req: Request, res: Response) => {
+// Endpoint: lineups and every player's numbers right now, for several matches ("por.1:401885352,nba:401910207")
+app.get('/api/live', async (req: Request, res: Response) => {
+  const ids = String(req.query.ids || '').split(',');
+  if (ids.length > 30 || !ids.every((i) => /^[a-z0-9._]+:\d+$/i.test(i))) return res.status(400).json({ error: 'Invalid ids' });
+  const answers = await Promise.allSettled(ids.map((i) => fetchLiveMatch(...(i.split(':') as [string, string]))));
+  const failed = answers.filter((a) => a.status === 'rejected');
+  if (failed.length) console.error(`Live data: ${failed.length} of ${ids.length} not loaded:`, String((failed[0] as PromiseRejectedResult).reason));
+  if (failed.length === ids.length) return res.status(502).json({ error: 'ESPN no responde. Se intenta de nuevo en un momento.' });
+  res.json({ matches: answers.flatMap((a) => (a.status === 'fulfilled' && a.value ? [a.value] : [])) });
+});
+
+// Endpoint: matches of several days, for the search
+app.get('/api/football/matches-of-days', async (req: Request, res: Response) => {
+  const days = String(req.query.days || '').split(',');
+  if (days.length > 10 || !days.every((d) => /^\d{4}-\d{2}-\d{2}$/.test(d))) return res.status(400).json({ error: 'Invalid days' });
   try {
-    const leagueSlug = String(req.query.leagueSlug || '');
-    const eventId = String(req.query.eventId || '');
-    if (!leagueSlug || !eventId) {
-      return res.status(400).json({ error: 'Missing leagueSlug or eventId parameter' });
-    }
-    const dossier = await buildVerifiedMatchDossier({ leagueSlug, eventId });
-    if (!dossier) {
-      return res.status(404).json({ error: 'Match dossier could not be verified' });
-    }
-    res.json({ success: true, dossier });
-  } catch (err: any) {
-    console.error('Error building match dossier:', err);
-    res.status(500).json({ error: 'Failed to build verified match dossier' });
+    res.json(await fetchMatchesOfDays(days));
+  } catch (err) {
+    console.error('Error fetching matches of days:', err);
+    res.status(502).json({ error: 'Failed to fetch matches' });
   }
 });
 
-// Endpoint: Deep Match Tactical & Betting Analysis
+// Endpoint: league table
+app.get('/api/football/standings', async (req: Request, res: Response) => {
+  const leagueSlug = String(req.query.leagueSlug || '');
+  if (!/^[a-z0-9._]+$/i.test(leagueSlug)) return res.status(400).json({ error: 'Invalid leagueSlug' });
+  try {
+    res.json({ groups: await fetchStandings(leagueSlug) });
+  } catch (err) {
+    console.error('Error fetching standings:', err);
+    res.status(502).json({ error: 'Failed to fetch standings' });
+  }
+});
+
+// Endpoint: every extra market of one match
+app.get('/api/football/match-markets', async (req: Request, res: Response) => {
+  const [leagueSlug, eventId, homeId, awayId] = ['leagueSlug', 'eventId', 'homeId', 'awayId'].map((k) =>
+    String(req.query[k] || '')
+  );
+  if (!/^[a-z0-9._]+$/i.test(leagueSlug) || !/^\d+$/.test(eventId)) {
+    return res.status(400).json({ error: 'Invalid leagueSlug or eventId' });
+  }
+  try {
+    res.json({ markets: await fetchMatchMarkets(leagueSlug, eventId, homeId, awayId) });
+  } catch (err) {
+    console.error('Error fetching match markets:', err);
+    res.status(502).json({ error: 'Failed to fetch match markets' });
+  }
+});
+
+// Endpoint: both teams to score and corners for the upcoming matches of a day
+const MAX_DAY_MARKETS = 24;
+app.get('/api/football/day-markets', async (req: Request, res: Response) => {
+  const date = String(req.query.date || '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return res.status(400).json({ error: 'Invalid date' });
+  try {
+    const queue = (await fetchRealMatches(date))
+      .filter((m) => m.status === 'SCHEDULED' && m.odds.hasRealOdds)
+      .slice(0, MAX_DAY_MARKETS);
+    const markets: Record<string, unknown> = {};
+    // Four at a time, to be gentle with ESPN
+    await Promise.all(
+      Array.from({ length: 4 }, async () => {
+        for (let m = queue.shift(); m; m = queue.shift()) {
+          try {
+            const found = await fetchBasicMarkets(m.leagueSlug, m.id);
+            if (found) markets[m.id] = found;
+          } catch (err) {
+            console.error(`Markets for ${m.id} not loaded:`, String(err));
+          }
+        }
+      })
+    );
+    res.json({ markets });
+  } catch (err) {
+    console.error('Error fetching day markets:', err);
+    res.status(502).json({ error: 'Failed to fetch day markets' });
+  }
+});
+
+// ---- Trends: recent matches of both teams ----
+const isSlug = (s: string) => /^[a-z0-9._]+$/i.test(s);
+const isId = (s: string) => /^\d+$/.test(s);
+const PAUSED = 'ESPN limitó las consultas del historial. Inténtalo en unos 15 minutos.';
+const sendFailure = (res: Response, err: unknown) =>
+  res.status(err instanceof EspnPausedError ? 503 : 502).json({ error: err instanceof EspnPausedError ? PAUSED : 'No se pudieron cargar los datos.' });
+
+async function loadTrends(
+  leagueSlug: string, eventId: string, homeId: string, awayId: string, withOdds: boolean, lane: Lane = 'history'
+): Promise<MatchTrends> {
+  const [home, away, odds] = await Promise.all([
+    fetchTeamHistory(leagueSlug, homeId, awayId, eventId, lane),
+    fetchTeamHistory(leagueSlug, awayId, homeId, eventId, lane),
+    withOdds
+      ? fetchTrendOdds(leagueSlug, eventId, homeId, awayId).catch((err) => {
+          console.error(`Odds for ${eventId} not loaded:`, String(err));
+          return null;
+        })
+      : null,
+  ]);
+  return { home, away, odds };
+}
+
+app.get('/api/football/match-trends', async (req: Request, res: Response) => {
+  const [leagueSlug, eventId, homeId, awayId] = ['leagueSlug', 'eventId', 'homeId', 'awayId'].map((k) =>
+    String(req.query[k] || '')
+  );
+  if (!isSlug(leagueSlug) || ![eventId, homeId, awayId].every(isId)) return res.status(400).json({ error: 'Invalid match' });
+  try {
+    res.json(await loadTrends(leagueSlug, eventId, homeId, awayId, req.query.odds === '1'));
+  } catch (err) {
+    console.error('Error fetching trends:', err);
+    sendFailure(res, err);
+  }
+});
+
+// Endpoint: strongest trends of the upcoming matches of a day
+const MAX_DAY_TRENDS = 6;
+const TOP_LEAGUES = ['UCL', 'COL', 'EPL', 'ESP', 'ITA', 'GER', 'FRA', 'LIB', 'POR', 'BRA', 'ARG', 'LMX'];
+const dayTrends = new Map<string, { data: Promise<DayPicks>; timestamp: number }>();
+
+async function loadDayTrends(date: string): Promise<DayPicks> {
+  const rank = (code: string) => (TOP_LEAGUES.includes(code) ? TOP_LEAGUES.indexOf(code) : 99);
+  const upcoming = (await fetchRealMatches(date)).filter((m) => m.status === 'SCHEDULED');
+  const queue = upcoming
+    .filter((m) => m.odds.hasRealOdds)
+    .sort((a, b) => rank(a.leagueCode) - rank(b.leagueCode))
+    .slice(0, MAX_DAY_TRENDS);
+  const found: NonNullable<ReturnType<typeof bestOfMatch>>[] = [];
+  let reviewed = 0;
+  await Promise.all(
+    Array.from({ length: 3 }, async () => {
+      for (let m = queue.shift(); m; m = queue.shift()) {
+        try {
+          const trends = await loadTrends(m.leagueSlug, m.id, m.homeTeam.id, m.awayTeam.id, true, 'background');
+          reviewed++;
+          const best = bestOfMatch(m.id, trends, m.odds, m.homeTeam.name, m.awayTeam.name);
+          if (best) found.push(best);
+        } catch (err) {
+          console.error(`Trends for ${m.id} not loaded:`, String(err));
+          if (err instanceof EspnPausedError && reviewed === 0) throw err;
+        }
+      }
+    })
+  );
+  return {
+    value: found.map((f) => f.value).sort((a, b) => b.ev - a.ev),
+    likely: found.map((f) => f.likely).sort((a, b) => b.estimate - a.estimate),
+    reviewed,
+    upcoming: upcoming.length,
+  };
+}
+
+app.get('/api/football/day-trends', async (req: Request, res: Response) => {
+  const date = String(req.query.date || '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return res.status(400).json({ error: 'Invalid date' });
+  try {
+    let entry = dayTrends.get(date);
+    if (!entry || Date.now() - entry.timestamp > 10 * 60 * 1000) {
+      entry = { data: loadDayTrends(date), timestamp: Date.now() };
+      dayTrends.set(date, entry);
+    }
+    res.json(await entry.data);
+  } catch (err) {
+    dayTrends.delete(date);
+    console.error('Error fetching day trends:', err);
+    sendFailure(res, err);
+  }
+});
+
+// Endpoint: a finished match, used to settle saved picks (null while it is not over)
+app.get('/api/football/match-record', async (req: Request, res: Response) => {
+  const [leagueSlug, eventId] = [String(req.query.leagueSlug || ''), String(req.query.eventId || '')];
+  if (!isSlug(leagueSlug) || !isId(eventId)) return res.status(400).json({ error: 'Invalid match' });
+  try {
+    res.json({ record: await fetchRecord(leagueSlug, eventId) });
+  } catch (err) {
+    console.error('Error fetching match record:', err);
+    sendFailure(res, err);
+  }
+});
+
+// Endpoint: cards and fouls per referee of a league
+app.get('/api/football/referees', async (req: Request, res: Response) => {
+  const leagueSlug = String(req.query.leagueSlug || '');
+  if (!isSlug(leagueSlug)) return res.status(400).json({ error: 'Invalid leagueSlug' });
+  try {
+    res.json(await fetchLeagueReferees(leagueSlug));
+  } catch (err) {
+    console.error('Error fetching referees:', err);
+    sendFailure(res, err);
+  }
+});
+
+// ---- NBA ----
+const isDate = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s);
+
+app.get('/api/nba/games', async (req: Request, res: Response) => {
+  const date = String(req.query.date || '');
+  if (!isDate(date)) return res.status(400).json({ error: 'Invalid date' });
+  try {
+    res.json({ games: await fetchNbaGames(date) });
+  } catch (err) {
+    console.error('Error fetching NBA games:', err);
+    sendFailure(res, err);
+  }
+});
+
+app.get('/api/nba/day-picks', async (req: Request, res: Response) => {
+  const date = String(req.query.date || '');
+  if (!isDate(date)) return res.status(400).json({ error: 'Invalid date' });
+  try {
+    res.json(await fetchNbaDayPicks(date));
+  } catch (err) {
+    console.error('Error fetching NBA picks of the day:', err);
+    sendFailure(res, err);
+  }
+});
+
+app.get('/api/nba/game-data', async (req: Request, res: Response) => {
+  const [date, eventId] = [String(req.query.date || ''), String(req.query.eventId || '')];
+  if (!isDate(date) || !isId(eventId)) return res.status(400).json({ error: 'Invalid game' });
+  try {
+    const data = await fetchNbaGameData(date, eventId);
+    if (!data) return res.status(404).json({ error: 'ESPN no publica este partido.' });
+    res.json(data);
+  } catch (err) {
+    console.error('Error fetching NBA game:', err);
+    sendFailure(res, err);
+  }
+});
+
+// Used to settle saved picks (null while the game is not over)
+app.get('/api/nba/record', async (req: Request, res: Response) => {
+  const eventId = String(req.query.eventId || '');
+  if (!isId(eventId)) return res.status(400).json({ error: 'Invalid game' });
+  try {
+    res.json({ record: await fetchNbaRecord(eventId) });
+  } catch (err) {
+    console.error('Error fetching NBA record:', err);
+    sendFailure(res, err);
+  }
+});
+
+// ---- AI endpoints ----
+// The model only receives published data; missing values are sent as "No disponible".
+const NOT_AVAILABLE = 'No disponible';
+const show = (v: unknown): string =>
+  v === null || v === undefined || v === '' || (Array.isArray(v) && v.length === 0)
+    ? NOT_AVAILABLE
+    : Array.isArray(v)
+      ? v.join('-')
+      : String(v);
+
+const DATA_RULES =
+  'Usa únicamente los datos entregados. No inventes xG, lesiones, estadísticas, cuotas ni probabilidades. ' +
+  'Si falta un dato, escribe "No disponible". Las probabilidades implícitas son la opinión de la casa de apuestas, ' +
+  'no una ventaja: no afirmes que hay valor esperado positivo ni ganancias seguras. Escribe en español neutro.';
+
+function describeMatch(m: any): string {
+  const h2h = Array.isArray(m.h2h)
+    ? m.h2h.map((g: any) => `${g.date}: ${g.home} ${g.score} ${g.away}`).join('; ')
+    : '';
+  const p = m.impliedProbabilities;
+  return `PARTIDO: ${show(m.homeTeam)} vs ${show(m.awayTeam)} (${show(m.league)})
+Estado: ${show(m.status)}
+Cuotas (${show(m.odds?.provider)}): 1: ${show(m.odds?.home)} | X: ${show(m.odds?.draw)} | 2: ${show(m.odds?.away)}
+Línea de goles ${show(m.odds?.totalLine)}: más ${show(m.odds?.totalOver)} | menos ${show(m.odds?.totalUnder)}
+Ambos anotan: sí ${show(m.odds?.bttsYes)} | no ${show(m.odds?.bttsNo)}
+Córners (línea: más / menos): ${show((m.odds?.corners || []).map((c: any) => `${c.line}: ${c.over} / ${c.under}`).join('; '))}
+Probabilidad implícita sin margen: ${p ? `${p.home}% / ${p.draw}% / ${p.away}%` : NOT_AVAILABLE}
+Forma local (más reciente primero): ${show(m.homeForm)}
+Forma visitante (más reciente primero): ${show(m.awayForm)}
+Enfrentamientos previos: ${show(h2h)}
+Árbitro: ${show(m.referee)}`;
+}
+
+// Tried in order: when one is saturated the next usually answers
+const AI_MODELS = ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite'];
+
+async function askModel(prompt: string, asJson = false): Promise<{ text: string | null; warning?: string }> {
+  if (!ai) return { text: null, warning: 'Falta configurar la clave de Gemini en el servidor.' };
+  let status = 0;
+  // Choosing from a list needs less reasoning, and there the lighter models answer much sooner
+  const models = asJson ? [...AI_MODELS].reverse() : AI_MODELS;
+  for (const model of models) {
+    try {
+      const response = await ai.models.generateContent({
+        model,
+        contents: prompt,
+        config: { systemInstruction: DATA_RULES, temperature: 0.4,
+          ...(asJson && { responseMimeType: 'application/json', thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } }),
+          httpOptions: { timeout: asJson ? 20000 : 30000 },
+        },
+      });
+      if (response.text) return { text: response.text };
+    } catch (error: any) {
+      status = error?.status || 0;
+      console.error(`Gemini ${model} failed (${status || 'no status'}):`, String(error?.message || error).slice(0, 200));
+      if (status === 400 || status === 401 || status === 403) break; // key or request problem: another model will not help
+    }
+  }
+  const warning =
+    status === 429
+      ? 'Se alcanzó el límite de uso de Gemini. Inténtalo más tarde.'
+      : status === 400 || status === 401 || status === 403
+        ? 'Gemini rechazó la solicitud. Revisa la clave configurada.'
+        : 'Gemini está saturado en este momento. Inténtalo en unos minutos.';
+  return { text: null, warning };
+}
+
 app.post('/api/gemini/analyze-match', async (req: Request, res: Response) => {
+  const { match, queryType = 'general' } = req.body || {};
+  if (!match) {
+    return res.status(400).json({ error: 'Faltan los datos del partido para el análisis.' });
+  }
+  const { text, warning } = await askModel(`Analiza este partido de fútbol. Enfoque: ${queryType}.
+
+${describeMatch(match)}
+
+Entrega en markdown, breve: 1) lectura de la forma y los enfrentamientos previos, 2) qué indican las cuotas, 3) datos que faltan y riesgos. Empieza directamente, sin saludo ni presentación.`);
+  res.json({ analysis: text || `Análisis con IA: ${NOT_AVAILABLE}.`, isGeneratedByAI: Boolean(text), warning });
+});
+
+const describeCandidate = (c: TrendCandidate): string =>
+  `${c.id}: ${c.label} | se cumplió en ${c.hits} de ${c.games} partidos (${percent(c)}%) | ` +
+  c.parts.map((p) => `${p.label}: ${p.hits} de ${p.games}`).join('; ') +
+  ` | promedio ${c.average} | cuota ${c.odd ? `${c.odd}, necesita ${neededPercent(c.odd)}%` : NOT_AVAILABLE}`;
+
+/** Written from the counted data, not by the model: it can compare two teams the wrong way round. */
+function explain(c: TrendCandidate): AiPick {
+  const hitRate = percent(c);
+  const needed = c.odd ? neededPercent(c.odd) : null;
+  const margin = needed === null || hitRate === null ? null : hitRate - needed;
+  const reason =
+    `Promedio de ${c.average}` +
+    (margin !== null && margin > 0 ? `; se cumplió ${margin} puntos por encima de lo que pide la cuota.` : '.');
+  const risks: string[] = [];
+  const sorted = [...c.parts].filter((p) => p.games > 0).sort((a, b) => a.hits / a.games - b.hits / b.games);
+  const low = sorted[0];
+  const high = sorted[sorted.length - 1];
+  if (low && high && high.hits / high.games - low.hits / low.games >= 0.2) {
+    risks.push(`con ${low.label} se cumplió menos (${low.hits} de ${low.games}) que con ${high.label} (${high.hits} de ${high.games})`);
+  }
+  if (c.games < 10) risks.push(`son pocos partidos (${c.games})`);
+  if (margin !== null && margin < 10) risks.push('el margen sobre la cuota es pequeño');
+  return { candidate: c, reason, risk: risks.length > 0 ? `${risks.join('; ')}.` : '' };
+}
+
+// The app asks for these picks every time a match is opened, so each answer is reused for a while
+const PICKS_CACHE_MS = 30 * 60 * 1000;
+const picksCache = new Map<string, { data: MatchPicksResponse; timestamp: number }>();
+
+// Endpoint: the model only chooses among markets counted here, so every figure shown is ours
+app.post('/api/gemini/match-picks', async (req: Request, res: Response) => {
+  const { leagueSlug = '', eventId = '', homeId = '', awayId = '', homeName, awayName, odds = {} } = req.body || {};
+  if (!isSlug(String(leagueSlug)) || ![eventId, homeId, awayId].every((v) => isId(String(v)))) {
+    return res.status(400).json({ error: 'Invalid match' });
+  }
+  const cached = picksCache.get(eventId);
+  if (cached && Date.now() - cached.timestamp < PICKS_CACHE_MS) return res.json(cached.data);
   try {
-    const { match, queryType = 'general' } = req.body;
-
-    if (!match) {
-      return res.status(400).json({ error: 'Faltan los datos del partido para el análisis.' });
+    const trends = await loadTrends(leagueSlug, eventId, homeId, awayId, true);
+    const all = buildCandidates(trends, odds, String(homeName), String(awayName));
+    const candidates = all.filter(isWorthShowing).slice(0, 12);
+    if (candidates.length === 0) {
+      return res.json({ picks: [], isGeneratedByAI: false, warning: 'Ningún mercado de este partido tiene un historial claro a favor.' });
     }
+    const { text, warning } = await askModel(
+      `Partido: ${homeName} vs ${awayName}. Elige de 2 a 4 selecciones de esta lista, las mejor respaldadas y que no dependan todas de lo mismo:
 
-    if (!ai) {
-      return res.json({
-        analysis: generateHeuristicAnalysis(match, queryType),
-        isGeneratedByAI: false,
+${candidates.map(describeCandidate).join('\n')}
+
+Responde solo JSON con los identificadores elegidos, del mejor al peor: ["c1","c2"].`,
+      true
+    );
+    let picks: AiPick[] = [];
+    try {
+      const chosen = JSON.parse(text || '[]');
+      picks = (Array.isArray(chosen) ? chosen : []).slice(0, 4).flatMap((p: any) => {
+        const candidate = candidates.find((c) => c.id === (p?.id ?? p));
+        return candidate ? [explain(candidate)] : [];
       });
+    } catch {
+      console.error('Gemini picks were not valid JSON');
     }
-
-    const prompt = `
-Eres un analista de datos deportivos riguroso. NO inventes ni asumas ningún dato, estadística, lesión, árbitro o historial que no aparezca abajo. Si un dato dice "No disponible", indícalo así.
-
-PARTIDO: ${match.homeTeam} vs ${match.awayTeam}
-COMPETICIÓN: ${match.league}
-ESTADO: ${match.status ?? 'No disponible'}
-CUOTAS CONSULTADAS (${match.odds?.provider ?? 'sin fuente'}):
-- 1 (Local): ${match.odds?.home ?? 'No disponible'}
-- X (Empate): ${match.odds?.draw ?? 'No disponible'}
-- 2 (Visitante): ${match.odds?.away ?? 'No disponible'}
-- Más de 2.5 Goles: ${match.odds?.over25 ?? 'No disponible'}
-
-ENFOQUE SOLICITADO: ${queryType}
-
-Responde en español con markdown limpio, separando los datos consultados de tu interpretación y señalando lo que falte como no disponible.
-`;
-
-    const response = await ai.models.generateContent({
-      model: 'gemini-3.8-flash',
-      contents: prompt,
-      config: {
-        systemInstruction: 'Eres GolMetrics AI, el sistema de análisis predictivo y valor matemático de apuestas de fútbol más avanzado. Redactas en español neutro, con estilo analítico y preciso.',
-        temperature: 0.4,
-      },
-    });
-
-    const analysisText = response.text || 'No se pudo generar el análisis en este momento.';
+    if (picks.length > 0) {
+      const data: MatchPicksResponse = { picks, isGeneratedByAI: true };
+      picksCache.set(eventId, { data, timestamp: Date.now() });
+      return res.json(data);
+    }
     res.json({
-      analysis: analysisText,
-      isGeneratedByAI: true,
-    });
-  } catch (error: any) {
-    console.error('Error generating AI match analysis:', error);
-    const fallback = generateHeuristicAnalysis(req.body?.match, req.body?.queryType);
-    res.json({
-      analysis: fallback,
+      picks: candidates.slice(0, 3).map(explain),
       isGeneratedByAI: false,
-      warning: 'Gemini no está disponible temporalmente.',
+      warning: `${warning || 'La IA no dio una respuesta válida.'} Se muestran las tendencias más fuertes según el historial.`,
     });
+  } catch (err) {
+    console.error('Error in match-picks:', err);
+    sendFailure(res, err);
   }
 });
 
-// Endpoint: AI Smart Parlay Generator
+const describeNba = (data: NbaGameData): string => {
+  const out = (teamId: string) =>
+    data.injuries === null
+      ? NOT_AVAILABLE
+      : data.injuries.filter((i) => i.teamId === teamId).map((i) => `${i.name} (${i.isOut ? 'baja' : 'en duda'})`).join(', ') || 'ninguno';
+  return [
+    ...buildVerdicts(data).map(
+      (v) => `"${v.id}" (${v.title}). Opciones: ${v.options.map((o) => `"${o.id}" = ${o.label}, cuota ${show(o.odd)}`).join('; ')}
+${v.facts.map((f) => `- ${f.text}`).join('\n')}`
+    ),
+    `Lesionados de ${data.game.home.name}: ${out(data.game.home.id)}`,
+    `Lesionados de ${data.game.away.name}: ${out(data.game.away.id)}`,
+  ].join('\n\n');
+};
+
+// Endpoint: the model decides winner, handicap, total and players; the figures and sentences are counted here
+const nbaCache = new Map<string, { data: NbaAnalysis; timestamp: number }>();
+app.post('/api/gemini/nba-analysis', async (req: Request, res: Response) => {
+  const [date, eventId] = [String(req.body?.date || ''), String(req.body?.eventId || '')];
+  if (!isDate(date) || !isId(eventId)) return res.status(400).json({ error: 'Invalid game' });
+  const cached = nbaCache.get(eventId);
+  if (cached && Date.now() - cached.timestamp < PICKS_CACHE_MS) return res.json(cached.data);
+  try {
+    const data = await fetchNbaGameData(date, eventId);
+    if (!data) return res.status(404).json({ error: 'ESPN no publica este partido.' });
+    const verdicts = buildVerdicts(data);
+    const props = buildProps(data);
+    if (verdicts.length === 0) {
+      return res.json({ choices: {}, props: [], isGeneratedByAI: false, warning: 'No hay partidos anteriores para analizar.' });
+    }
+    const { text, warning } = await askModel(
+      `Partido de NBA: ${data.game.away.fullName} en casa de ${data.game.home.fullName}. Decide cada mercado con estos datos, teniendo en cuenta los lesionados.
+
+${describeNba(data)}
+
+Jugadores (elige de 2 a 4, sin repetir la misma idea; lista vacía si ninguno convence):
+${props.map((c) => `${c.id}: ${c.label} (${c.team}) | se cumplió en ${c.hits} de ${c.games} | promedio ${c.average} | cuota ${c.odd}${c.risk ? ` | en contra: ${c.risk}` : ''}`).join('\n') || 'ninguno'}
+
+Responde solo JSON: {${verdicts.map((v) => `"${v.id}":"${v.options.map((o) => o.id).join('|')}"`).join(',')},"props":["id","id"]}`,
+      true
+    );
+    let answer: any = null;
+    try {
+      answer = JSON.parse(text || 'null');
+    } catch {
+      console.error('Gemini NBA answer was not valid JSON');
+    }
+    const choices: NbaAnalysis['choices'] = {};
+    for (const v of verdicts) {
+      const chosen = v.options.find((o) => o.id === answer?.[v.id]);
+      if (chosen) choices[v.id] = chosen.id;
+    }
+    if (Object.keys(choices).length === verdicts.length) {
+      const ids: unknown[] = Array.isArray(answer.props) ? answer.props : [];
+      const result: NbaAnalysis = { choices, props: props.filter((c) => ids.includes(c.id)).slice(0, 4), isGeneratedByAI: true };
+      nbaCache.set(eventId, { data: result, timestamp: Date.now() });
+      return res.json(result);
+    }
+    res.json({ choices: {}, props: [], isGeneratedByAI: false, warning: `${warning || 'La IA no dio una respuesta válida.'} Se muestra lo que indica el historial.` });
+  } catch (err) {
+    console.error('Error in nba-analysis:', err);
+    sendFailure(res, err);
+  }
+});
+
 app.post('/api/gemini/smart-parlay', async (req: Request, res: Response) => {
+  const { riskLevel = 'moderado', targetOdds = 3.5, matches = [] } = req.body || {};
+  const withOdds = (Array.isArray(matches) ? matches : []).filter((m: any) => m?.odds?.hasRealOdds).slice(0, 6);
+  let text: string | null = null;
   try {
-    const { riskLevel = 'moderado', targetOdds = 3.5, matches = [] } = req.body;
+    if (withOdds.length > 0) {
+      ({ text } = await askModel(`Propón una combinada de 2 a 4 selecciones. Riesgo: ${riskLevel}. Cuota objetivo aproximada: ${targetOdds}.
+Usa solo mercados con cuota publicada abajo. Indica la cuota total y recuerda que cada selección añadida aumenta el margen de la casa.
 
-    if (!ai) {
-      return res.json({
-        recommendation: generateHeuristicParlay(),
-        isGeneratedByAI: false,
-      });
+${withOdds.map(describeMatch).join('\n\n')}`));
     }
-
-    const matchesSummary = matches.slice(0, 6).map((m: any, i: number) => `
-[${i + 1}] ${m.homeTeam} vs ${m.awayTeam} (${m.league})
-Cuotas: 1: ${m.odds?.home ?? 'N/D'} | X: ${m.odds?.draw ?? 'N/D'} | 2: ${m.odds?.away ?? 'N/D'} | +2.5: ${m.odds?.over25 ?? 'N/D'}
-`).join('\n');
-
-    const prompt = `
-Actúa como un estratega algorítmico de apuestas combinadas (Parlays / Acumuladas) de fútbol.
-Diseña la mejor apuesta combinada con los siguientes parámetros:
-- Nivel de Riesgo: ${riskLevel.toUpperCase()} (conservador = 2-3 selecciones muy sólidas prob > 70%; moderado = 3-4 selecciones con balance cuota/prob; agresivo = alto valor cuotas > 2.00 con EV positivo).
-- Cuota Objetivo Combinada: Aprox ${targetOdds}x
-- Partidos Disponibles:
-${matchesSummary}
-
-Usa solo las cuotas listadas: no inventes cuotas, estadísticas ni mercados. Si no alcanzan para una combinada, dilo.
-
-Entrega:
-1. Nombre de la Estrategia (Ej. "Combinada de Alta Probabilidad", "Cazador de Valor XG")
-2. Lista de las 2 a 4 selecciones elegidas (Partido, Mercado específico, Cuota individual, Breve argumento matemático).
-3. Cuota total combinada estimada y Probabilidad conjunta calculada.
-4. Veredicto del Algoritmo y Gestión de Stake recomendada (e.g. 1-2 unidades).
-
-Sé muy estructurado, directo y utiliza viñetas.
-`;
-
-    const response = await ai.models.generateContent({
-      model: 'gemini-3.8-flash',
-      contents: prompt,
-      config: {
-        systemInstruction: 'Eres el motor de combinadas inteligentes de GolMetrics AI. Priorizas siempre el valor esperado (EV positivo) y la gestión de riesgo.',
-        temperature: 0.4,
-      },
-    });
-
-    res.json({
-      recommendation: response.text,
-      isGeneratedByAI: true,
-    });
-  } catch (err: any) {
-    console.error('Error in smart-parlay:', err);
-    res.json({
-      recommendation: generateHeuristicParlay(),
-      isGeneratedByAI: false,
-    });
+  } catch (error) {
+    console.error('Error in smart-parlay:', error);
   }
+  res.json({ recommendation: text || `Combinada con IA: ${NOT_AVAILABLE}.`, isGeneratedByAI: Boolean(text) });
 });
-
-// Without the AI there is no analysis to offer: report only the data received
-function generateHeuristicAnalysis(match: any, _queryType?: string): string {
-  if (!match) return 'No se recibieron datos suficientes del partido.';
-  const odds = match.odds
-    ? `Cuotas (${match.odds.provider}): local ${match.odds.home} | empate ${match.odds.draw} | visitante ${match.odds.away}.`
-    : 'Cuotas no disponibles.';
-  return `### ${match.homeTeam} vs ${match.awayTeam}\n\nAnálisis con IA no disponible en este momento. ${odds}`;
-}
-
-function generateHeuristicParlay(): string {
-  return 'La combinada con IA no está disponible en este momento.';
-}
 
 // Development with Vite vs Production
 async function setupServer() {
@@ -248,6 +597,9 @@ async function setupServer() {
   });
 }
 
-setupServer().catch((err) => {
+export default app;
+
+// On Vercel the app runs as a function (api/index.js) and the CDN serves dist
+if (!process.env.VERCEL) setupServer().catch((err) => {
   console.error('Failed to start server:', err);
 });
