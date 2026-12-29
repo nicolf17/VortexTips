@@ -8,16 +8,23 @@ import { useTracking } from '../utils/useTracking';
 import { FollowButton } from './FollowButton';
 import { PickProgressRow } from './PickProgress';
 
-const TeamTable: React.FC<{ team: LiveTeam; name: string; live: LiveMatch; match: PickMatch; columns: StatColumn[] }> = ({ team, name, live, match, columns }) => {
+const TeamTable: React.FC<{ team: LiveTeam; name: string; live: LiveMatch; match: PickMatch; columns: StatColumn[]; sortBy: string | null; onSort: (id: string | null) => void }> = ({
+  team, name, live, match, columns, sortBy, onSort,
+}) => {
   const { isPlayerFollowed, togglePlayer } = useTracking();
   const isNba = live.leagueSlug === 'nba';
   const hasStarted = live.state !== 'pre';
   const order = (p: LivePlayer) => (isNba ? -(p.stats.minutes ?? 0) : positionGroup(p.position));
-  const groups = [
+  const sorted = hasStarted ? columns.find((c) => c.id === sortBy) : undefined;
+  // Without a figure they go last, also behind those who have a zero
+  const figure = (p: LivePlayer) => (p.state === 'bench' ? -1 : p.stats[sorted!.id] ?? -1);
+  const groups = (sorted ? [
+    { title: `Por ${sorted.label.toLowerCase()}`, players: [...team.players].sort((a, b) => figure(b) - figure(a) || Number(b.starter) - Number(a.starter)) },
+  ] : [
     { title: isNba ? 'Quinteto titular' : 'Titulares', players: team.players.filter((p) => p.starter).sort((a, b) => (isNba ? 0 : order(a) - order(b))) },
     // Those who came on first: they are the ones with numbers
     { title: 'Suplentes', players: team.players.filter((p) => !p.starter).sort((a, b) => Number(a.state === 'bench') - Number(b.state === 'bench') || (isNba ? order(a) - order(b) : 0)) },
-  ].filter((g) => g.players.length > 0);
+  ]).filter((g) => g.players.length > 0);
 
   const detailOf = (p: LivePlayer) => {
     const saves = p.position === 'G' && !isNba && hasStarted && p.stats.saves !== null ? `${p.stats.saves} ${p.stats.saves === 1 ? 'parada' : 'paradas'}` : '';
@@ -35,8 +42,16 @@ const TeamTable: React.FC<{ team: LiveTeam; name: string; live: LiveMatch; match
             <tr className="text-[11px] text-slate-400">
               <th scope="colgroup" className={`text-left font-bold ${i > 0 ? 'pt-4' : 'pt-1'} pb-1`}>{g.title}</th>
               {hasStarted && columns.map((c) => (
-                <th key={c.id} scope="col" title={c.label} className="w-[7.6%] sm:w-9 font-semibold text-center align-bottom pb-1">
-                  <abbr title={c.label} className="no-underline">{c.short}</abbr>
+                <th key={c.id} scope="col" aria-sort={sorted?.id === c.id ? 'descending' : undefined} className="w-[7.6%] sm:w-9 p-0 align-bottom">
+                  <button
+                    type="button"
+                    title={sorted?.id === c.id ? 'Volver al orden normal' : `Ordenar por ${c.label.toLowerCase()}`}
+                    aria-label={sorted?.id === c.id ? `Quitar el orden por ${c.label.toLowerCase()}` : `Ordenar por ${c.label.toLowerCase()}, de más a menos`}
+                    onClick={() => onSort(sorted?.id === c.id ? null : c.id)}
+                    className={`w-full py-2 text-center font-semibold cursor-pointer border-b-2 ${sorted?.id === c.id ? 'text-sky-300 border-sky-400' : 'border-transparent hover:text-white'}`}
+                  >
+                    {c.short}
+                  </button>
                 </th>
               ))}
             </tr>
@@ -90,6 +105,7 @@ const TeamTable: React.FC<{ team: LiveTeam; name: string; live: LiveMatch; match
 export const LivePlayers: React.FC<{ live: LiveMatch | null; hasFailed: boolean; match: PickMatch }> = ({ live, hasFailed, match }) => {
   const { tracked } = useTracking();
   const [side, setSide] = useState<'home' | 'away'>('home');
+  const [sortBy, setSortBy] = useState<string | null>(null);
   const names = { home: match.homeTeam.name, away: match.awayTeam.name };
   const box = 'bg-[#182337] rounded-xl p-5 border border-slate-750 text-sm text-slate-300';
   if (!live) {
@@ -137,11 +153,12 @@ export const LivePlayers: React.FC<{ live: LiveMatch | null; hasFailed: boolean;
         <p className="flex items-center gap-1.5 text-xs text-slate-300"><span className="w-2 h-2 rounded-full bg-emerald-400" /> En cancha ahora</p>
       )}
       {live[side].players.length > 0 ? (
-        <TeamTable key={side} team={live[side]} name={names[side]} live={live} match={match} columns={columns} />
+        <TeamTable key={side} team={live[side]} name={names[side]} live={live} match={match} columns={columns} sortBy={sortBy} onSort={setSortBy} />
       ) : (
         <p className={box}>Jugadores de {names[side]}: {NOT_AVAILABLE.toLowerCase()}.</p>
       )}
       <p className="text-[11px] text-slate-400">
+        {live.state !== 'pre' && 'Toca una columna para ordenar de más a menos, y otra vez para volver a titulares y suplentes. '}
         Toca la estrella para seguir a un jugador en Mis picks.{' '}
         {live.state !== 'pre' && `${columns.map((c) => `${c.short}: ${c.label.toLowerCase()}`).join(' • ')}. `}
         {live.state === 'in' && 'Se actualiza cada 20 segundos; ESPN puede ir uno o dos minutos por detrás.'}

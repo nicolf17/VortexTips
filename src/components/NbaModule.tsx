@@ -9,14 +9,14 @@ import { PicksStore } from '../utils/usePicks';
 import { DataAge } from './DataAge';
 import { NbaFeatured } from './NbaFeatured';
 import { NbaGamePage } from './NbaGamePage';
-import { ColorBand, LiveScore } from './Visuals';
+import { ColorBand, LiveScore, Logo } from './Visuals';
 import { pairColors } from '../utils/teamColors';
 
 const STATUS: Record<Exclude<NbaGame['status'], 'SCHEDULED'>, string> = { LIVE: 'En vivo', FINISHED: 'Finalizado', POSTPONED: 'Aplazado' };
 
 const TeamRow: React.FC<{ team: NbaTeam; odd: number | null; isWinner: boolean }> = ({ team, odd, isWinner }) => (
   <div className="flex items-center gap-3">
-    <img src={team.logo} alt="" className="w-9 h-9 object-contain shrink-0" />
+    <Logo src={team.logo} px={108} className="w-9 h-9 object-contain shrink-0" fallback={<span className="w-9 h-9 shrink-0" />} />
     <span className="min-w-0 flex-1">
       <span className="block font-bold text-white text-sm truncate">{team.fullName}</span>
       <span className="block text-xs text-slate-400">{team.record || NOT_AVAILABLE}</span>

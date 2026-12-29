@@ -61,7 +61,7 @@ app.use((req: Request, res: Response, next) => {
   const send = res.json.bind(res);
   res.json = (body: any) => {
     const [current, old] = shared;
-    if (res.statusCode === 200 && !body?.failedLeagues?.length && !body?.isPartial) {
+    if (res.statusCode === 200 && !body?.failedDays?.length && !body?.isPartial) {
       // "t" asks for current data: no old copy
       res.set('Vercel-CDN-Cache-Control', `max-age=${current}${req.query.t ? '' : `, stale-while-revalidate=${old}`}`);
       res.set('Cache-Control', 'public, max-age=0, must-revalidate'); // browsers never show their own old copy
@@ -80,6 +80,7 @@ app.get('/api/health', (_req: Request, res: Response) => {
 app.get('/api/football/real-matches', async (req: Request, res: Response) => {
   try {
     const dateQuery = typeof req.query.date === 'string' ? req.query.date : undefined;
+    if (dateQuery && !isDate(dateQuery)) return res.status(400).json({ error: 'Invalid date' });
     const matches = await fetchRealMatches(dateQuery);
     res.json({
       success: true,
@@ -99,8 +100,8 @@ app.get('/api/football/match-summary', async (req: Request, res: Response) => {
   try {
     const leagueSlug = String(req.query.leagueSlug || '');
     const eventId = String(req.query.eventId || '');
-    if (!leagueSlug || !eventId) {
-      return res.status(400).json({ error: 'Missing leagueSlug or eventId parameter' });
+    if (!isSlug(leagueSlug) || !isId(eventId)) {
+      return res.status(400).json({ error: 'Invalid leagueSlug or eventId' });
     }
     const summary = await fetchExactMatchStats(leagueSlug, eventId);
     if (!summary) {
@@ -198,7 +199,7 @@ app.get('/api/football/day-markets', async (req: Request, res: Response) => {
 });
 
 // ---- Trends: recent matches of both teams ----
-const isSlug = (s: string) => /^[a-z0-9._]+$/i.test(s);
+const isSlug = (s: string) => /^[a-z0-9._]+$/i.test(s) && !s.includes('..');
 const isId = (s: string) => /^\d+$/.test(s);
 const PAUSED = 'ESPN limitó las consultas del historial. Inténtalo en unos 15 minutos.';
 const sendFailure = (res: Response, err: unknown) =>
@@ -462,7 +463,9 @@ app.post('/api/gemini/match-picks', async (req: Request, res: Response) => {
   if (!isSlug(String(leagueSlug)) || ![eventId, homeId, awayId].every((v) => isId(String(v)))) {
     return res.status(400).json({ error: 'Invalid match' });
   }
-  const cached = picksCache.get(eventId);
+  // The names and odds come from the visitor, so an answer is only reused for the same ones
+  const cacheKey = JSON.stringify([eventId, homeId, awayId, homeName, awayName, odds]);
+  const cached = picksCache.get(cacheKey);
   if (cached && Date.now() - cached.timestamp < PICKS_CACHE_MS) return res.json(cached.data);
   try {
     const trends = await loadTrends(leagueSlug, eventId, homeId, awayId, true);
@@ -491,7 +494,7 @@ Responde solo JSON con los identificadores elegidos, del mejor al peor: ["c1","c
     }
     if (picks.length > 0) {
       const data: MatchPicksResponse = { picks, isGeneratedByAI: true };
-      picksCache.set(eventId, { data, timestamp: Date.now() });
+      picksCache.set(cacheKey, { data, timestamp: Date.now() });
       return res.json(data);
     }
     res.json({
@@ -568,23 +571,6 @@ Responde solo JSON: {${verdicts.map((v) => `"${v.id}":"${v.options.map((o) => o.
     console.error('Error in nba-analysis:', err);
     sendFailure(res, err);
   }
-});
-
-app.post('/api/gemini/smart-parlay', async (req: Request, res: Response) => {
-  const { riskLevel = 'moderado', targetOdds = 3.5, matches = [] } = req.body || {};
-  const withOdds = (Array.isArray(matches) ? matches : []).filter((m: any) => m?.odds?.hasRealOdds).slice(0, 6);
-  let text: string | null = null;
-  try {
-    if (withOdds.length > 0) {
-      ({ text } = await askModel(`Propón una combinada de 2 a 4 selecciones. Riesgo: ${riskLevel}. Cuota objetivo aproximada: ${targetOdds}.
-Usa solo mercados con cuota publicada abajo. Indica la cuota total y recuerda que cada selección añadida aumenta el margen de la casa.
-
-${withOdds.map(describeMatch).join('\n\n')}`));
-    }
-  } catch (error) {
-    console.error('Error in smart-parlay:', error);
-  }
-  res.json({ recommendation: text || `Combinada con IA: ${NOT_AVAILABLE}.`, isGeneratedByAI: Boolean(text) });
 });
 
 // Development with Vite vs Production

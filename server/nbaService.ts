@@ -1,4 +1,5 @@
 // NBA games, odds and history from ESPN's undocumented feeds, reduced to what the app shows.
+import { clockText } from './liveService.ts';
 import type {
   NbaCounts, NbaDayPicks, NbaGame, NbaGameData, NbaGameOdds, NbaHistoryGame, NbaInjury, NbaMetric, NbaPlayerGame, NbaPlayerLine, NbaRecord,
   NbaRecordTeam, NbaTeam, NbaTeamLine,
@@ -85,7 +86,7 @@ function parseGame(e: any): NbaGame | null {
     dateKey: start.toLocaleDateString('en-CA', { timeZone: 'America/Bogota' }),
     kickoffTime: start.toLocaleTimeString('en-US', { timeZone: 'America/Bogota', hour: 'numeric', minute: '2-digit' }).replace(/\s/g, ' '),
     status: type?.state === 'in' ? 'LIVE' : type?.state === 'pre' ? 'SCHEDULED' : type?.completed ? 'FINISHED' : 'POSTPONED',
-    detail: type?.shortDetail || '',
+    detail: type?.state === 'in' ? clockText(e.status || comp.status, true) : type?.shortDetail || '',
     venue: comp.venue?.fullName || null,
     home,
     away,

@@ -44,15 +44,27 @@ export const ColorBand: React.FC<{ colors: [string, string] }> = ({ colors }) =>
   </div>
 );
 
+/** ESPN's crests are 500 px wide; its image service sends them at the size they are shown. */
+const smallLogo = (src: string, px: number) =>
+  src.replace(/^https:\/\/a\.espncdn\.com(\/i\/teamlogos\/.+)$/, `https://a.espncdn.com/combiner/i?img=$1&w=${px}&h=${px}`);
+
+/** A team's crest, `px` wide for the sharpest screens. If the small copy fails it tries the original, and then shows `fallback`. */
+export const Logo: React.FC<{ src?: string; px: number; className: string; alt?: string; fallback?: React.ReactNode }> = ({ src, px, className, alt = '', fallback = null }) => {
+  const [failed, setFailed] = useState<{ src?: string; times: number }>({ times: 0 });
+  const times = failed.src === src ? failed.times : 0;
+  const url = src && times === 0 ? smallLogo(src, px) : src;
+  if (!url || times > 1) return <>{fallback}</>;
+  return <img src={url} alt={alt} loading="lazy" decoding="async" className={className} onError={() => setFailed({ src, times: url === src ? 2 : times + 1 })} />;
+};
+
 export const TeamCrest: React.FC<{ src: string; color: string; fallback: string; className?: string }> = ({ src, color, fallback, className = 'w-14 h-14' }) => {
-  const [hasFailed, setHasFailed] = useState<boolean>(false);
   return (
     // Light tile: several crests are dark and would vanish on this background
     <span
       className={`${className} rounded-2xl bg-slate-200 flex items-center justify-center shrink-0 overflow-hidden text-sm font-bold text-slate-800 border-b-4`}
       style={{ borderColor: color }}
     >
-      {src && !hasFailed ? <img src={src} alt="" className="w-full h-full object-contain p-1.5" onError={() => setHasFailed(true)} /> : fallback}
+      <Logo src={src} px={160} className="w-full h-full object-contain p-1.5" fallback={fallback} />
     </span>
   );
 };

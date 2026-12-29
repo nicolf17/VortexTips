@@ -17,11 +17,6 @@ export interface AnalysisResponse {
   warning?: string;
 }
 
-export interface SmartParlayResponse {
-  recommendation: string;
-  isGeneratedByAI: boolean;
-}
-
 export interface RealMatchesApiResponse {
   success: boolean;
   count: number;
@@ -109,9 +104,9 @@ function toMatch(raw: any): Match {
 }
 
 /** Matches of several days; leagues that could not be loaded are named, never hidden. */
-export async function fetchMatchesOfDays(days: string[]): Promise<{ matches: Match[]; failedLeagues: string[] }> {
-  const data = await getJson<{ matches: any[]; failedLeagues: string[] }>(shared('/api/football/matches-of-days', { days: days.join() }));
-  return { matches: data.matches.map(toMatch), failedLeagues: data.failedLeagues };
+export async function fetchMatchesOfDays(days: string[]): Promise<{ matches: Match[]; failedDays: string[] }> {
+  const data = await getJson<{ matches: any[]; failedDays: string[] }>(shared('/api/football/matches-of-days', { days: days.join() }));
+  return { matches: data.matches.map(toMatch), failedDays: data.failedDays };
 }
 
 /** Failures are thrown: "could not load" must not look like "no matches today". */
@@ -282,39 +277,6 @@ export async function requestMatchAnalysis(
 
   if (!response.ok) {
     throw new Error('Error al conectar con el servidor de análisis');
-  }
-
-  return response.json();
-}
-
-export async function requestSmartParlay(
-  matches: Match[],
-  riskLevel: 'conservador' | 'moderado' | 'alto-rendimiento',
-  targetOdds: number
-): Promise<SmartParlayResponse> {
-  const payload = matches.map((m) => ({
-    id: m.id,
-    homeTeam: m.homeTeam.name,
-    awayTeam: m.awayTeam.name,
-    league: m.league,
-    odds: m.odds,
-    impliedProbabilities: impliedProbabilities(m.odds),
-    homeForm: m.homeTeam.stats.form,
-    awayForm: m.awayTeam.stats.form,
-  }));
-
-  const response = await fetch('/api/gemini/smart-parlay', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      matches: payload,
-      riskLevel,
-      targetOdds,
-    }),
-  });
-
-  if (!response.ok) {
-    throw new Error('Error al generar la combinada');
   }
 
   return response.json();

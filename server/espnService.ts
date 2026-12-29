@@ -1,4 +1,4 @@
-import { espnFresh, espnJson } from './espnClient.ts';
+import { espnFresh, espnJson, EspnPausedError } from './espnClient.ts';
 // Football data service (source: ESPN)
 const TEAM_TRANSLATIONS: Record<string, string> = {
   'bayern munich': 'Bayern de Múnich',
@@ -225,60 +225,61 @@ function parseKeyEvent(ev: any, homeId: string): MatchEvent | null {
   return null;
 }
 
+/** espnId: the league inside ESPN's list of all leagues; null when ESPN has nothing for it. */
 export const LEAGUES_CONFIG = [
   // National Teams & International Competitions (Priority)
-  { slug: 'fifa.friendly', code: 'INT', name: 'Amistosos Internacionales', icon: '⚽' },
-  { slug: 'uefa.nations', code: 'UNL', name: 'Liga de Naciones de la UEFA', icon: '🇪🇺' },
-  { slug: 'fifa.world', code: 'WCQ', name: 'Eliminatorias Copa del Mundo', icon: '🏆' },
-  { slug: 'conmebol.copa', code: 'COP', name: 'Copa América', icon: '🌎' },
-  { slug: 'concacaf.nations', code: 'CNL', name: 'Liga de Naciones de la CONCACAF', icon: '🌎' },
-  { slug: 'caf.nations', code: 'AFCON', name: 'Copa Africana de Naciones', icon: '🌍' },
-  { slug: 'afc.asian.cup', code: 'ACUP', name: 'Copa Asiática de la AFC', icon: '🌏' },
+  { slug: 'fifa.friendly', espnId: '3922', code: 'INT', name: 'Amistosos Internacionales', icon: '⚽' },
+  { slug: 'uefa.nations', espnId: '2395', code: 'UNL', name: 'Liga de Naciones de la UEFA', icon: '🇪🇺' },
+  { slug: 'fifa.world', espnId: '606', code: 'WCQ', name: 'Eliminatorias Copa del Mundo', icon: '🏆' },
+  { slug: 'conmebol.copa', espnId: null, code: 'COP', name: 'Copa América', icon: '🌎' },
+  { slug: 'concacaf.nations', espnId: null, code: 'CNL', name: 'Liga de Naciones de la CONCACAF', icon: '🌎' },
+  { slug: 'caf.nations', espnId: '3908', code: 'AFCON', name: 'Copa Africana de Naciones', icon: '🌍' },
+  { slug: 'afc.asian.cup', espnId: '20219', code: 'ACUP', name: 'Copa Asiática de la AFC', icon: '🌏' },
 
   // Elite European Leagues & Tournaments
-  { slug: 'uefa.champions', code: 'UCL', name: 'Liga de Campeones de la UEFA', icon: '⭐' },
-  { slug: 'uefa.europa', code: 'UEL', name: 'Liga Europa de la UEFA', icon: '🏆' },
-  { slug: 'uefa.europa.conf', code: 'UECL', name: 'Liga Conferencia de la UEFA', icon: '🎖️' },
-  { slug: 'eng.1', code: 'EPL', name: 'Premier League', icon: '🏴󠁧󠁢󠁥󠁮󠁧󠁿' },
-  { slug: 'esp.1', code: 'ESP', name: 'LaLiga EA Sports', icon: '🇪🇸' },
-  { slug: 'ita.1', code: 'ITA', name: 'Serie A', icon: '🇮🇹' },
-  { slug: 'ger.1', code: 'GER', name: 'Bundesliga', icon: '🇩🇪' },
-  { slug: 'fra.1', code: 'FRA', name: 'Ligue 1', icon: '🇫🇷' },
-  { slug: 'por.1', code: 'POR', name: 'Primeira Liga de Portugal', icon: '🇵🇹' },
-  { slug: 'ned.1', code: 'NED', name: 'Eredivisie', icon: '🇳🇱' },
-  { slug: 'tur.1', code: 'TUR', name: 'Superliga de Turquía', icon: '🇹🇷' },
-  { slug: 'bel.1', code: 'BEL', name: 'Pro League de Bélgica', icon: '🇧🇪' },
-  { slug: 'sco.1', code: 'SCO', name: 'Premiership de Escocia', icon: '🏴󠁧󠁢󠁳󠁣󠁴󠁿' },
-  { slug: 'gre.1', code: 'GRE', name: 'Superliga de Grecia', icon: '🇬🇷' },
-  { slug: 'aut.1', code: 'AUT', name: 'Bundesliga de Austria', icon: '🇦🇹' },
-  { slug: 'sui.1', code: 'SUI', name: 'Superliga de Suiza', icon: '🇨🇭' },
-  { slug: 'den.1', code: 'DEN', name: 'Superliga de Dinamarca', icon: '🇩🇰' },
-  { slug: 'nor.1', code: 'NOR', name: 'Eliteserien de Noruega', icon: '🇳🇴' },
-  { slug: 'swe.1', code: 'SWE', name: 'Allsvenskan de Suecia', icon: '🇸🇪' },
-  { slug: 'pol.1', code: 'POL', name: 'Ekstraklasa de Polonia', icon: '🇵🇱' },
-  { slug: 'esp.2', code: 'ESP2', name: 'LaLiga Hypermotion', icon: '🇪🇸' },
+  { slug: 'uefa.champions', espnId: '775', code: 'UCL', name: 'Liga de Campeones de la UEFA', icon: '⭐' },
+  { slug: 'uefa.europa', espnId: '776', code: 'UEL', name: 'Liga Europa de la UEFA', icon: '🏆' },
+  { slug: 'uefa.europa.conf', espnId: '20296', code: 'UECL', name: 'Liga Conferencia de la UEFA', icon: '🎖️' },
+  { slug: 'eng.1', espnId: '700', code: 'EPL', name: 'Premier League', icon: '🏴󠁧󠁢󠁥󠁮󠁧󠁿' },
+  { slug: 'esp.1', espnId: '740', code: 'ESP', name: 'LaLiga EA Sports', icon: '🇪🇸' },
+  { slug: 'ita.1', espnId: '730', code: 'ITA', name: 'Serie A', icon: '🇮🇹' },
+  { slug: 'ger.1', espnId: '720', code: 'GER', name: 'Bundesliga', icon: '🇩🇪' },
+  { slug: 'fra.1', espnId: '710', code: 'FRA', name: 'Ligue 1', icon: '🇫🇷' },
+  { slug: 'por.1', espnId: '715', code: 'POR', name: 'Primeira Liga de Portugal', icon: '🇵🇹' },
+  { slug: 'ned.1', espnId: '725', code: 'NED', name: 'Eredivisie', icon: '🇳🇱' },
+  { slug: 'tur.1', espnId: '3946', code: 'TUR', name: 'Superliga de Turquía', icon: '🇹🇷' },
+  { slug: 'bel.1', espnId: '3901', code: 'BEL', name: 'Pro League de Bélgica', icon: '🇧🇪' },
+  { slug: 'sco.1', espnId: '735', code: 'SCO', name: 'Premiership de Escocia', icon: '🏴󠁧󠁢󠁳󠁣󠁴󠁿' },
+  { slug: 'gre.1', espnId: '3955', code: 'GRE', name: 'Superliga de Grecia', icon: '🇬🇷' },
+  { slug: 'aut.1', espnId: '3907', code: 'AUT', name: 'Bundesliga de Austria', icon: '🇦🇹' },
+  { slug: 'sui.1', espnId: '3944', code: 'SUI', name: 'Superliga de Suiza', icon: '🇨🇭' },
+  { slug: 'den.1', espnId: '3913', code: 'DEN', name: 'Superliga de Dinamarca', icon: '🇩🇰' },
+  { slug: 'nor.1', espnId: '3960', code: 'NOR', name: 'Eliteserien de Noruega', icon: '🇳🇴' },
+  { slug: 'swe.1', espnId: '3945', code: 'SWE', name: 'Allsvenskan de Suecia', icon: '🇸🇪' },
+  { slug: 'pol.1', espnId: null, code: 'POL', name: 'Ekstraklasa de Polonia', icon: '🇵🇱' },
+  { slug: 'esp.2', espnId: '3921', code: 'ESP2', name: 'LaLiga Hypermotion', icon: '🇪🇸' },
 
   // South American Leagues & Tournaments
-  { slug: 'col.1', code: 'COL', name: 'Liga BetPlay Colombia', icon: '🇨🇴' },
-  { slug: 'bra.1', code: 'BRA', name: 'Brasileirão Série A', icon: '🇧🇷' },
-  { slug: 'arg.1', code: 'ARG', name: 'Liga Profesional Argentina', icon: '🇦🇷' },
-  { slug: 'uru.1', code: 'URU', name: 'Primera División de Uruguay', icon: '🇺🇾' },
-  { slug: 'chi.1', code: 'CHI', name: 'Primera División de Chile', icon: '🇨🇱' },
-  { slug: 'ecu.1', code: 'ECU', name: 'LigaPro de Ecuador', icon: '🇪🇨' },
-  { slug: 'par.1', code: 'PAR', name: 'Primera División de Paraguay', icon: '🇵🇾' },
-  { slug: 'per.1', code: 'PER', name: 'Liga 1 de Perú', icon: '🇵🇪' },
-  { slug: 'conmebol.libertadores', code: 'LIB', name: 'Copa Libertadores', icon: '🌎' },
-  { slug: 'conmebol.sudamericana', code: 'SUD', name: 'Copa Sudamericana', icon: '🛡️' },
-  { slug: 'conmebol.recopa', code: 'REC', name: 'Recopa Sudamericana', icon: '🛡️' },
+  { slug: 'col.1', espnId: '650', code: 'COL', name: 'Liga BetPlay Colombia', icon: '🇨🇴' },
+  { slug: 'bra.1', espnId: '630', code: 'BRA', name: 'Brasileirão Série A', icon: '🇧🇷' },
+  { slug: 'arg.1', espnId: '745', code: 'ARG', name: 'Liga Profesional Argentina', icon: '🇦🇷' },
+  { slug: 'uru.1', espnId: '680', code: 'URU', name: 'Primera División de Uruguay', icon: '🇺🇾' },
+  { slug: 'chi.1', espnId: '640', code: 'CHI', name: 'Primera División de Chile', icon: '🇨🇱' },
+  { slug: 'ecu.1', espnId: '660', code: 'ECU', name: 'LigaPro de Ecuador', icon: '🇪🇨' },
+  { slug: 'par.1', espnId: '3934', code: 'PAR', name: 'Primera División de Paraguay', icon: '🇵🇾' },
+  { slug: 'per.1', espnId: '670', code: 'PER', name: 'Liga 1 de Perú', icon: '🇵🇪' },
+  { slug: 'conmebol.libertadores', espnId: '783', code: 'LIB', name: 'Copa Libertadores', icon: '🌎' },
+  { slug: 'conmebol.sudamericana', espnId: '5454', code: 'SUD', name: 'Copa Sudamericana', icon: '🛡️' },
+  { slug: 'conmebol.recopa', espnId: '8333', code: 'REC', name: 'Recopa Sudamericana', icon: '🛡️' },
 
   // Other Prominent Global Leagues
-  { slug: 'mex.1', code: 'LMX', name: 'Liga MX', icon: '🇲🇽' },
-  { slug: 'usa.1', code: 'MLS', name: 'Major League Soccer (MLS)', icon: '🇺🇸' },
-  { slug: 'ksa.1', code: 'KSA', name: 'Liga Profesional Saudí', icon: '🇸🇦' },
-  { slug: 'jpn.1', code: 'JPN', name: 'J1 League de Japón', icon: '🇯🇵' },
-  { slug: 'kor.1', code: 'KOR', name: 'K League 1 de Corea', icon: '🇰🇷' },
-  { slug: 'aus.1', code: 'AUS', name: 'A-League de Australia', icon: '🇦🇺' },
-  { slug: 'egy.1', code: 'EGY', name: 'Premier League de Egipto', icon: '🇪🇬' },
+  { slug: 'mex.1', espnId: '760', code: 'LMX', name: 'Liga MX', icon: '🇲🇽' },
+  { slug: 'usa.1', espnId: '770', code: 'MLS', name: 'Major League Soccer (MLS)', icon: '🇺🇸' },
+  { slug: 'ksa.1', espnId: '21231', code: 'KSA', name: 'Liga Profesional Saudí', icon: '🇸🇦' },
+  { slug: 'jpn.1', espnId: '750', code: 'JPN', name: 'J1 League de Japón', icon: '🇯🇵' },
+  { slug: 'kor.1', espnId: null, code: 'KOR', name: 'K League 1 de Corea', icon: '🇰🇷' },
+  { slug: 'aus.1', espnId: '3906', code: 'AUS', name: 'A-League de Australia', icon: '🇦🇺' },
+  { slug: 'egy.1', espnId: null, code: 'EGY', name: 'Premier League de Egipto', icon: '🇪🇬' },
 ];
 
 function parseOddsValue(odds: any): number | null {
@@ -595,10 +596,40 @@ function parseScoreboard(league: League, data: any): RawEspnMatch[] {
   return results;
 }
 
-// Leagues with matches on each day. Between full loads only these are asked again, which keeps live
-// refreshes down to a few requests.
-const FULL_LOAD_MS = 10 * 60 * 1000;
-const activeLeagues = new Map<string, { slugs: Set<string>; timestamp: number }>();
+const leagueByEspnId = new Map(LEAGUES_CONFIG.flatMap((l) => (l.espnId ? [[l.espnId, l] as const] : [])));
+
+/** ESPN's list with every league it covers, in one answer. Only the leagues of this app are kept. */
+function parseAllLeagues(data: any): RawEspnMatch[] {
+  if (!Array.isArray(data?.events)) throw new Error('ESPN sent no list of matches');
+  const byLeague = new Map<League, any[]>();
+  for (const ev of data.events) {
+    const league = leagueByEspnId.get(String(ev.uid || '').match(/~l:(\d+)/)?.[1] || '');
+    if (league) byLeague.set(league, [...(byLeague.get(league) || []), ev]);
+  }
+  // In the order of LEAGUES_CONFIG, so that the list never changes places between loads
+  return LEAGUES_CONFIG.flatMap((league) => (byLeague.has(league) ? parseScoreboard(league, { events: byLeague.get(league) }) : []));
+}
+
+/** The slow way, one request per league: only when the list with all of them fails. */
+async function loadLeagueByLeague(compactDate: string, known: RawEspnMatch[]): Promise<RawEspnMatch[]> {
+  let leaguesLoaded = 0;
+  const lists = await Promise.all(
+    LEAGUES_CONFIG.filter((l) => l.espnId).map(async (league) => {
+      try {
+        const url = `https://site.api.espn.com/apis/site/v2/sports/soccer/${league.slug}/scoreboard?dates=${compactDate}`;
+        const matches = parseScoreboard(league, await espnJson(url));
+        leaguesLoaded++;
+        return matches;
+      } catch (err) {
+        console.error(`League ${league.slug} not loaded:`, String(err));
+        // Keep what was already known rather than making its matches disappear
+        return known.filter((m) => m.leagueSlug === league.slug);
+      }
+    })
+  );
+  if (leaguesLoaded === 0) throw new Error('ESPN did not respond for any league');
+  return lists.flat();
+}
 
 const loadingDays = new Map<string, Promise<RawEspnMatch[]>>();
 
@@ -624,68 +655,26 @@ async function loadMatchesOfDay(dateStr?: string): Promise<RawEspnMatch[]> {
     return cached.data;
   }
 
-  const active = activeLeagues.get(targetDate);
-  const isPartial = Boolean(cached && active && Date.now() - active.timestamp < FULL_LOAD_MS);
-  const leagues = isPartial ? LEAGUES_CONFIG.filter((l) => active!.slugs.has(l.slug)) : LEAGUES_CONFIG;
-  const results: RawEspnMatch[] = [];
-  let leaguesLoaded = 0;
-
-  await Promise.allSettled(
-    leagues.map(async (league) => {
-      try {
-        const url = `https://site.api.espn.com/apis/site/v2/sports/soccer/${league.slug}/scoreboard?dates=${targetDate.replace(/-/g, '')}`;
-        results.push(...parseScoreboard(league, await espnJson(url)));
-        leaguesLoaded++;
-      } catch (err) {
-        console.error(`League ${league.slug} not loaded:`, String(err));
-        // Keep what was already known rather than making its matches disappear
-        results.push(...(cached?.data.filter((m) => m.leagueSlug === league.slug) || []));
-      }
-    })
-  );
-
-  if (leaguesLoaded === 0 && leagues.length > 0) throw new Error('ESPN did not respond for any league');
-
-  // Strict filtering by targetDate (America/Bogota) with zero mock fallback mixing
-  const strictFiltered = results.filter((m) => m.dateKey === targetDate);
-  if (!isPartial) {
-    activeLeagues.set(targetDate, { slugs: new Set(strictFiltered.map((m) => m.leagueSlug)), timestamp: Date.now() });
+  const compact = targetDate.replace(/-/g, '');
+  let results: RawEspnMatch[];
+  try {
+    results = parseAllLeagues(await espnJson(`https://site.api.espn.com/apis/site/v2/sports/soccer/all/scoreboard?dates=${compact}&limit=1000`));
+  } catch (err) {
+    if (err instanceof EspnPausedError) throw err;
+    console.error(`All leagues of ${targetDate} not loaded, asking one by one:`, String(err));
+    results = await loadLeagueByLeague(compact, cached?.data || []);
   }
 
+  // Only the matches of that day in Colombia
+  const strictFiltered = results.filter((m) => m.dateKey === targetDate);
   scoreboardCache.set(cacheKey, { data: strictFiltered, timestamp: Date.now() });
   return strictFiltered;
 }
 
-const WEEK_CACHE_MS = 10 * 60 * 1000;
-let week: { key: string; data: Promise<{ matches: RawEspnMatch[]; failedLeagues: string[] }>; timestamp: number } | null = null;
-
-/** Matches of several days for the search: one request per league and month instead of one per league and day. */
-export function fetchMatchesOfDays(days: string[]) {
-  const key = days.join();
-  if (week && week.key === key && Date.now() - week.timestamp < WEEK_CACHE_MS) return week.data;
-  const load = async () => {
-    const months = [...new Set(days.map((d) => d.slice(0, 7).replace('-', '')))];
-    const failed = new Set<string>();
-    const lists = await Promise.all(
-      LEAGUES_CONFIG.flatMap((league) =>
-        months.map(async (month) => {
-          const url = `https://site.api.espn.com/apis/site/v2/sports/soccer/${league.slug}/scoreboard?dates=${month}&limit=500`;
-          try {
-            return parseScoreboard(league, await espnJson(url));
-          } catch {
-            failed.add(league.name);
-            return [];
-          }
-        })
-      )
-    );
-    const byId = new Map(lists.flat().filter((m) => days.includes(m.dateKey)).map((m) => [m.id, m]));
-    if (failed.size === LEAGUES_CONFIG.length) throw new Error('ESPN did not respond for any league');
-    if (failed.size) week = null;
-    return { matches: [...byId.values()], failedLeagues: [...failed] };
-  };
-  const data = load();
-  week = { key, data, timestamp: Date.now() };
-  data.catch(() => (week = null));
-  return data;
+/** Matches of several days, for the search. A day that fails is named in `failedDays`. */
+export async function fetchMatchesOfDays(days: string[]) {
+  const answers = await Promise.allSettled(days.map((d) => fetchRealMatches(d)));
+  const failedDays = days.filter((_, i) => answers[i].status === 'rejected');
+  if (failedDays.length === days.length) throw (answers[0] as PromiseRejectedResult).reason;
+  return { matches: answers.flatMap((a) => (a.status === 'fulfilled' ? a.value : [])), failedDays };
 }

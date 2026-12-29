@@ -184,21 +184,21 @@ const MatchDetail: React.FC<{ match: Match; onClose: () => void; opensOnPlayers:
         <div className="px-3 sm:px-6 py-3 sm:py-4 bg-[#162236] border-b border-slate-750">
           <div className="grid grid-cols-12 items-center">
             {/* Home Team */}
-            <div className="col-span-5 flex flex-col items-center sm:flex-row sm:items-center gap-3">
+            <div className="col-span-4 sm:col-span-5 min-w-0 self-start sm:self-center flex flex-col items-center sm:flex-row sm:items-center gap-3">
               <TeamCrest src={match.homeTeam.logo} color={colors[0]} fallback={match.homeTeam.shortName} />
-              <div className="text-center sm:text-left min-w-0">
-                <h3 className="text-base sm:text-lg font-extrabold text-white leading-tight truncate">
+              <div className="text-center sm:text-left min-w-0 max-w-full">
+                <h3 className="text-sm sm:text-lg font-extrabold text-white leading-tight line-clamp-2 break-words">
                   {match.homeTeam.name}
                 </h3>
                 <div className="flex items-center justify-center sm:justify-start gap-1 mt-1 text-xs text-slate-400">
-                  <span>Forma:</span>
+                  <span className="sr-only sm:not-sr-only">Forma:</span>
                   <FormBadges form={match.homeTeam.stats.form} />
                 </div>
               </div>
             </div>
 
             {/* Center Status / Score */}
-            <div className="col-span-2 text-center flex flex-col items-center">
+            <div className="col-span-4 sm:col-span-2 text-center flex flex-col items-center">
               {isLive || isFinished ? (
                 <>
                   <div className="px-2 sm:px-4 py-1.5 whitespace-nowrap bg-slate-900 border border-slate-700 text-white rounded-xl font-mono font-extrabold text-lg sm:text-2xl shadow-inner tracking-wider">
@@ -214,7 +214,7 @@ const MatchDetail: React.FC<{ match: Match; onClose: () => void; opensOnPlayers:
               ) : (
                 <>
                   <div className="px-3.5 py-1.5 bg-[#0f2442] text-sky-200 border border-sky-500/50 rounded-xl font-mono font-bold text-xs shadow-xs flex flex-col items-center">
-                    <span className="text-white text-sm">{kickoffTime}</span>
+                    <span className="text-white text-sm whitespace-nowrap">{kickoffTime}</span>
                   </div>
                   <span className="hidden sm:block text-[11px] text-slate-400 font-medium mt-1">
                     Hora Colombia
@@ -224,14 +224,14 @@ const MatchDetail: React.FC<{ match: Match; onClose: () => void; opensOnPlayers:
             </div>
 
             {/* Away Team */}
-            <div className="col-span-5 flex flex-col-reverse items-center sm:flex-row sm:items-center sm:justify-end gap-3 text-center sm:text-right">
-              <div className="min-w-0">
-                <h3 className="text-base sm:text-lg font-extrabold text-white leading-tight truncate">
+            <div className="col-span-4 sm:col-span-5 min-w-0 self-start sm:self-center flex flex-col-reverse items-center sm:flex-row sm:items-center sm:justify-end gap-3 text-center sm:text-right">
+              <div className="min-w-0 max-w-full">
+                <h3 className="text-sm sm:text-lg font-extrabold text-white leading-tight line-clamp-2 break-words">
                   {match.awayTeam.name}
                 </h3>
                 <div className="flex items-center justify-center sm:justify-end gap-1 mt-1 text-xs text-slate-400">
                   <FormBadges form={match.awayTeam.stats.form} />
-                  <span>:Forma</span>
+                  <span className="hidden sm:inline">:Forma</span>
                 </div>
               </div>
               <TeamCrest src={match.awayTeam.logo} color={colors[1]} fallback={match.awayTeam.shortName} />

@@ -4,7 +4,7 @@ import { fetchRawSummary } from './espnService.ts';
 import { parseTeam as parseFootballTeam, playerCounts, toNumber } from './historyService.ts';
 import { fetchNbaSummary, parseTeam as parseNbaTeam, playerLine } from './nbaService.ts';
 
-function clockText(status: any, isNba: boolean): string {
+export function clockText(status: any, isNba: boolean): string {
   const type = status?.type || {};
   if (type.state === 'post') return type.completed ? 'Finalizado' : 'Suspendido o aplazado';
   if (type.state !== 'in') return '';

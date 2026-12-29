@@ -8,9 +8,9 @@ import {
 } from 'lucide-react';
 import { COMPETITIONS_SIDEBAR } from '../data/competitions';
 import { CountryFlag } from './CountryFlag';
+import { useFullPage } from '../utils/useFullPage';
 
 interface CompetitionsModalProps {
-  isOpen: boolean;
   onClose: () => void;
   selectedLeague: string;
   onSelectLeague: (leagueCode: string) => void;
@@ -45,7 +45,6 @@ const EUROPE_LEAGUES = ['UCL', 'UEL', 'UECL', 'EPL', 'ESP', 'ITA', 'GER', 'FRA',
 const AMERICA_LEAGUES = ['COL', 'LMX', 'LIB', 'SUD', 'BRA', 'ARG', 'MLS'];
 
 export const CompetitionsModal: React.FC<CompetitionsModalProps> = ({
-  isOpen,
   onClose,
   selectedLeague,
   onSelectLeague,
@@ -95,7 +94,7 @@ export const CompetitionsModal: React.FC<CompetitionsModalProps> = ({
     });
   }, [searchQuery, activeCategory, countsByLeague, liveMatchesCount, totalMatchesCount, favoriteLeagues]);
 
-  if (!isOpen) return null;
+  useFullPage(onClose);
 
   const handleSelect = (leagueId: string) => {
     onSelectLeague(leagueId);
@@ -111,6 +110,9 @@ export const CompetitionsModal: React.FC<CompetitionsModalProps> = ({
       onClick={onClose}
     >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Competiciones y ligas"
         className="relative w-full max-w-2xl bg-[#121824] border border-slate-800 rounded-2xl shadow-xl overflow-hidden flex flex-col max-h-[88vh]"
         onClick={(e) => e.stopPropagation()}
       >
@@ -123,7 +125,7 @@ export const CompetitionsModal: React.FC<CompetitionsModalProps> = ({
             <div className="min-w-0">
               <h2 className="text-base sm:text-lg font-black text-white tracking-tight flex items-center gap-2 truncate">
                 <span>Competiciones & Ligas</span>
-                <span className="text-xs font-mono font-bold px-2 py-0.5 rounded-md bg-slate-800 text-slate-300 border border-slate-700">
+                <span className="hidden sm:inline text-xs font-mono font-bold px-2 py-0.5 rounded-md bg-slate-800 text-slate-300 border border-slate-700">
                   {COMPETITIONS_SIDEBAR.length - 1} ligas
                 </span>
               </h2>

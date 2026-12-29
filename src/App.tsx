@@ -44,7 +44,7 @@ const NO_MATCHES: Match[] = [];
 
 export default function App() {
   const todayInfo = getTodayTabInfo();
-  const carouselDays = getDynamicDaysCarousel();
+  const carouselDays = useMemo(getDynamicDaysCarousel, [todayInfo.dateKey]);
 
   const [activeModule, setActiveModule] = useState<string>('partidos');
   const handleModuleChange = (modName: string) => {
@@ -238,7 +238,7 @@ export default function App() {
   // Current day metadata object
   const currentSelectedDayObj = useMemo(() => {
     return carouselDays.find((d) => d.label === selectedDate) || todayInfo;
-  }, [selectedDate, carouselDays, todayInfo]);
+  }, [selectedDate, carouselDays, todayInfo.dateKey]);
 
   // Dynamic status counts for matches of the selected day
   const counts = useMemo(() => {
@@ -295,21 +295,18 @@ export default function App() {
     return { id: meta.code, name: meta.name, icon: meta.icon };
   }, [selectedLeague]);
 
-  // Quick league shortcuts with official country flags and tournament symbols
+  // Every league with matches on the selected day: first the usual ones, then the rest in the order of the list
   const quickLeagueShortcuts = useMemo(() => {
-    return [
-      { code: 'ALL', name: 'Todas', icon: '🌐', country: '' },
-      { code: 'COL', name: 'Liga BetPlay', icon: '🇨🇴', country: 'Colombia' },
-      { code: 'EPL', name: 'Premier League', icon: '🏴󠁧󠁢󠁥󠁮󠁧󠁿', country: 'Inglaterra' },
-      { code: 'ESP', name: 'LaLiga', icon: '🇪🇸', country: 'España' },
-      { code: 'UCL', name: 'Champions League', icon: '⭐', country: 'Europa' },
-      { code: 'ITA', name: 'Serie A', icon: '🇮🇹', country: 'Italia' },
-      { code: 'GER', name: 'Bundesliga', icon: '🇩🇪', country: 'Alemania' },
-      { code: 'FRA', name: 'Ligue 1', icon: '🇫🇷', country: 'Francia' },
-      { code: 'LIB', name: 'Libertadores', icon: '🏆', country: 'Sudamérica' },
-      { code: 'LMX', name: 'Liga MX', icon: '🇲🇽', country: 'México' },
-    ];
-  }, []);
+    const usual = COMPETITIONS_SIDEBAR.map((c) => c.id);
+    const rank = (code: string) => (usual.includes(code) ? usual.indexOf(code) : usual.length);
+    const leagues = Object.keys(countsByLeague)
+      .sort((a, b) => rank(a) - rank(b))
+      .map((code) => {
+        const meta = getLeagueMeta(matches.find((m) => m.leagueCode === code)?.league || code, code);
+        return { code, name: meta.shortName, icon: meta.icon, country: meta.isInternational ? '' : meta.country };
+      });
+    return [{ code: 'ALL', name: 'Todas', icon: '🌐', country: '' }, ...leagues];
+  }, [countsByLeague, matches]);
 
   // Select league reliably from any component
   const handleSelectLeagueAction = (leagueCode: string) => {
@@ -395,7 +392,7 @@ export default function App() {
 
       return true;
     });
-  }, [matches, selectedDate, currentSelectedDayObj, selectedStatus, selectedLeague, searchQuery, carouselDays]);
+  }, [matches, selectedDate, currentSelectedDayObj, selectedStatus, selectedLeague, searchQuery, carouselDays, favoriteMatchIds, favoriteLeagues]);
 
   return (
     <TrackingContext.Provider value={tracking}>
@@ -535,9 +532,7 @@ export default function App() {
                   <span className="text-[11px] font-semibold text-slate-400 shrink-0 hidden sm:inline mr-1">
                     Competiciones del día:
                   </span>
-                  {quickLeagueShortcuts
-                    .filter((ql) => ql.code === 'ALL' || (countsByLeague[ql.code] && countsByLeague[ql.code] > 0))
-                    .map((ql) => {
+                  {quickLeagueShortcuts.map((ql) => {
                       const active = selectedLeague === ql.code;
                       const matchCount = ql.code === 'ALL' ? counts.all : (countsByLeague[ql.code] || 0);
 
@@ -676,8 +671,8 @@ export default function App() {
       <Footer onResetToHome={handleResetToHome} />
 
       {/* POPUP / MODAL WINDOW FOR COMPETITIONS & MATCHES */}
+      {isCompetitionsModalOpen && (
       <CompetitionsModal
-        isOpen={isCompetitionsModalOpen}
         onClose={() => setIsCompetitionsModalOpen(false)}
         selectedLeague={selectedLeague}
         onSelectLeague={handleSelectLeagueAction}
@@ -696,6 +691,7 @@ export default function App() {
         favoriteLeagues={favoriteLeagues}
         onToggleFavoriteLeague={handleToggleFavoriteLeague}
       />
+      )}
 
       {/* Flashscore Complete Match Stats Modal */}
       <FlashscoreDetailModal

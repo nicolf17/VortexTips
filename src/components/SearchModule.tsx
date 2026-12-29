@@ -27,7 +27,7 @@ export const SearchModule: React.FC<SearchModuleProps> = ({ current, onSelectMat
 
   const hasFailed = !found && Boolean(error);
   const isLoading = !found && !hasFailed;
-  const failedLeagues = found?.failedLeagues || [];
+  const failedDays = found?.failedDays || [];
   // Today and the coming days first, yesterday last
   const matches = useMemo(
     () => [...days.slice(1), days[0]].flatMap((d) => (found?.matches || []).filter((m) => m.dateKey === d.dateKey)).map((m) => current.find((c) => c.id === m.id) || m),
@@ -76,8 +76,8 @@ export const SearchModule: React.FC<SearchModuleProps> = ({ current, onSelectMat
           {hasFailed && (
             <p role="alert" className="text-sm text-amber-200">No se pudieron cargar los partidos. Inténtalo en unos minutos.</p>
           )}
-          {failedLeagues.length > 0 && (
-            <p role="alert" className="text-xs text-amber-200">Faltan estas ligas, no se pudieron cargar: {failedLeagues.join(', ')}.</p>
+          {failedDays.length > 0 && (
+            <p role="alert" className="text-xs text-amber-200">Faltan estos días, no se pudieron cargar: {days.filter((d) => failedDays.includes(d.dateKey)).map((d) => d.label).join(', ')}.</p>
           )}
           {results.slice(0, MAX_RESULTS).map((match) => {
             const day = days.find((d) => d.dateKey === match.dateKey);

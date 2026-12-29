@@ -93,8 +93,7 @@ export function usePicks() {
             });
         }
       } catch (e) {
-        console.error('Pick not settled:', e);
-        return; // the source is not answering: try again in the next round
+        console.error('Pick not settled:', e); // tried again in the next round; the other matches do not wait for it
       }
     }
   }, [update]);

@@ -3,6 +3,7 @@ import { X } from 'lucide-react';
 import { StandingsGroup } from '../types/football';
 import { fetchStandings } from '../services/api';
 import { NOT_AVAILABLE } from '../utils/format';
+import { useFullPage } from '../utils/useFullPage';
 
 interface StandingsModalProps {
   league: { slug: string; name: string };
@@ -12,6 +13,7 @@ interface StandingsModalProps {
 export const StandingsModal: React.FC<StandingsModalProps> = ({ league, onClose }) => {
   const [groups, setGroups] = useState<StandingsGroup[] | null>(null);
   const [hasFailed, setHasFailed] = useState<boolean>(false);
+  useFullPage(onClose);
 
   useEffect(() => {
     let cancelled = false;

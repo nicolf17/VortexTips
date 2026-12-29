@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { NOT_AVAILABLE } from '../utils/format';
+import { Logo } from './Visuals';
 
 export interface ChartBar {
   game: { id: string; date: string; isHome: boolean; opponentId: string; opponent: string; opponentLogo?: string };
@@ -19,24 +20,12 @@ const PLOT_HEIGHT = 190;
 const shortDate = (iso: string) =>
   new Date(iso).toLocaleDateString('es-CO', { timeZone: 'America/Bogota', day: 'numeric', month: 'short' });
 
-const Crest: React.FC<{ src: string }> = ({ src }) => {
-  const [hasFailed, setHasFailed] = useState<boolean>(false);
-  return (
-    // Light disc: several crests are dark and would vanish on this background
-    <span className="w-8 h-8 rounded-full bg-slate-200 flex items-center justify-center shrink-0 overflow-hidden">
-      {hasFailed ? (
-        <span className="text-xs text-slate-700">?</span>
-      ) : (
-        <img
-          src={src}
-          alt=""
-          className="w-6 h-6 object-contain"
-          onError={() => setHasFailed(true)}
-        />
-      )}
-    </span>
-  );
-};
+const Crest: React.FC<{ src: string }> = ({ src }) => (
+  // Light disc: several crests are dark and would vanish on this background
+  <span className="w-8 h-8 rounded-full bg-slate-200 flex items-center justify-center shrink-0 overflow-hidden">
+    <Logo src={src} px={72} className="w-6 h-6 object-contain" fallback={<span className="text-xs text-slate-700">?</span>} />
+  </span>
+);
 
 /** One value per match, oldest on the left, against a betting line. The rival is named under each bar. */
 export const TrendChart: React.FC<{ bars: ChartBar[]; line: number; valueLabel: string }> = ({

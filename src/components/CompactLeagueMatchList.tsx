@@ -4,7 +4,7 @@ import { Match } from '../types/football';
 import { getLeagueMeta } from '../utils/leagueUtils';
 import { formatColombia12h } from '../utils/dateUtils';
 import { CountryFlag } from './CountryFlag';
-import { LiveScore } from './Visuals';
+import { LiveScore, Logo } from './Visuals';
 import { getLocalizedTeamName } from '../utils/localization';
 import { formatOdd, mainCornerLine, NOT_AVAILABLE, oddsSource } from '../utils/format';
 
@@ -247,20 +247,12 @@ export const CompactLeagueMatchList: React.FC<CompactLeagueMatchListProps> = ({
                           <div className="flex items-center justify-between gap-2">
                             <div className="flex items-center gap-2 truncate">
                               <div className="w-6 h-6 rounded-full bg-slate-200 p-0.5 flex items-center justify-center shrink-0 overflow-hidden">
-                                {match.homeTeam.logo ? (
-                                  <img
-                                    src={match.homeTeam.logo}
-                                    alt={match.homeTeam.name}
-                                    className="w-full h-full object-contain"
-                                    onError={(e) => {
-                                      (e.target as HTMLElement).style.display = 'none';
-                                    }}
-                                  />
-                                ) : (
-                                  <span className="text-[10px] font-bold text-slate-800">
+                                <Logo
+                                  src={match.homeTeam.logo} px={72} alt={match.homeTeam.name} className="w-full h-full object-contain"
+                                  fallback={<span className="text-[10px] font-bold text-slate-800">
                                     {match.homeTeam.shortName?.substring(0, 2) || 'L'}
-                                  </span>
-                                )}
+                                  </span>}
+                                />
                               </div>
                               <span
                                 className={`text-sm font-semibold truncate ${
@@ -281,20 +273,12 @@ export const CompactLeagueMatchList: React.FC<CompactLeagueMatchListProps> = ({
                           <div className="flex items-center justify-between gap-2">
                             <div className="flex items-center gap-2 truncate">
                               <div className="w-6 h-6 rounded-full bg-slate-200 p-0.5 flex items-center justify-center shrink-0 overflow-hidden">
-                                {match.awayTeam.logo ? (
-                                  <img
-                                    src={match.awayTeam.logo}
-                                    alt={match.awayTeam.name}
-                                    className="w-full h-full object-contain"
-                                    onError={(e) => {
-                                      (e.target as HTMLElement).style.display = 'none';
-                                    }}
-                                  />
-                                ) : (
-                                  <span className="text-[10px] font-bold text-slate-800">
+                                <Logo
+                                  src={match.awayTeam.logo} px={72} alt={match.awayTeam.name} className="w-full h-full object-contain"
+                                  fallback={<span className="text-[10px] font-bold text-slate-800">
                                     {match.awayTeam.shortName?.substring(0, 2) || 'V'}
-                                  </span>
-                                )}
+                                  </span>}
+                                />
                               </div>
                               <span
                                 className={`text-sm font-semibold truncate ${
