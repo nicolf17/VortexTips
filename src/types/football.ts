@@ -584,6 +584,8 @@ export interface DayPicks {
   likely: DayPick[];
   reviewed: number;
   upcoming: number;
+  /** There are matches left to review: ask again. */
+  isPartial?: boolean;
 }
 
 export interface AiPick {

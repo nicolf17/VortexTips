@@ -5,7 +5,7 @@ import { useNbaDayPicks } from '../utils/useDay';
 import { pairColors } from '../utils/teamColors';
 import { nbaPickMatch, PicksStore } from '../utils/usePicks';
 import { CandidateFacts } from './AiPicks';
-import { chartOf, Estimate, Order, ORDERS, OrderSwitch } from './FeaturedParts';
+import { chartOf, Estimate, Order, noPlayerOdds, ORDERS, OrderSwitch, RULE } from './FeaturedParts';
 import { OtherPicks } from './OtherPicks';
 import { PickCase } from './PickCase';
 import { SavePick } from './SavePick';
@@ -31,10 +31,11 @@ export const NbaFeatured: React.FC<{ date: string; games: NbaGame[]; onOpen: (id
 
   if (picks.length === 0) {
     return (
-      <p role="status" className="flex items-center gap-2 rounded-2xl bg-[#141f33] px-4 py-3.5 text-sm text-slate-300">
+      <div role="status" className="flex items-center gap-2 rounded-2xl bg-[#141f33] px-4 py-3.5 text-sm text-slate-300">
         <Flame className={`w-4 h-4 text-sky-400 shrink-0 ${!data && !error ? 'animate-pulse' : ''}`} />
-        {(!data && error) || (data ? 'Ningún mercado revisado de este día supera el 60% estimado con valor a favor.' : 'Buscando la mejor opción del día. La primera vez puede tardar un minuto; ya puedes abrir los partidos.')}
-      </p>
+        {(!data && error) || (data ? (data.isPartial ? `Revisando partidos: ${data.reviewed} de ${data.upcoming}...` : `Ningún mercado revisado de este día tiene ${RULE[order]}. ${noPlayerOdds(data.withoutPlayerOdds)}`) : 'Buscando la mejor opción del día. La primera vez puede tardar un minuto; ya puedes abrir los partidos.')}
+        {order === 'likely' && Boolean(data?.value.length) && <OrderSwitch value={order} onChange={setOrder} />}
+      </div>
     );
   }
 
@@ -97,7 +98,7 @@ export const NbaFeatured: React.FC<{ date: string; games: NbaGame[]; onOpen: (id
         )}
       </div>
       <p className="px-4 sm:px-6 py-3 border-t border-slate-750 text-[11px] text-slate-400">
-        Solo opciones con más de 60% estimado y valor a favor. El estimado mezcla sus últimos 10 partidos con lo que dice la cuota. EV es la ganancia media esperada si ese estimado fuera
+        Solo opciones con {RULE[order]}. El estimado mezcla sus últimos 10 partidos con lo que dice la cuota. EV es la ganancia media esperada si ese estimado fuera
         exacto: no es seguro. {data!.reviewed < data!.upcoming && `Se revisaron ${data!.reviewed} de ${data!.upcoming} partidos por jugar.`}
       </p>
     </section>

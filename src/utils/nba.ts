@@ -5,7 +5,7 @@ import type {
 } from '../types/nba';
 import type { PickStatus } from '../types/football';
 import { nbaArgument } from './argument';
-import { average, estimateChance, isWorthShowing, MAX_ODD, MIN_ESTIMATE, MIN_ODD, neededPercent, percent, pooledValues, recent, scoreOf, sum, tally, type PickValue } from './trends';
+import { average, estimateChance, isWorthShowing, MAX_ODD, MIN_ESTIMATE, MIN_LIKELY, MIN_ODD, neededPercent, percent, pooledValues, recent, scoreOf, sum, tally, type PickValue } from './trends';
 
 export const NBA_TEAM_METRICS: { id: NbaMetric; label: string }[] = [
   { id: 'points', label: 'Puntos' },
@@ -325,7 +325,7 @@ const MIN_DAY_GAMES = 8;
  * Best market of a game by expected value and by chance, among the likely ones with a positive expected value.
  * Winner and handicap are left out: past results do not tell how strong the rivals were, and that would invent value.
  */
-export function bestOfGame(data: NbaGameData): { value: NbaDayPick; likely: NbaDayPick } | null {
+export function bestOfGame(data: NbaGameData): { value: NbaDayPick; likely: NbaDayPick | null } | null {
   const picks: (NbaDayPick & { otherOdd: number | null })[] = [];
   const add = (c: Omit<NbaDayPick, 'estimate' | 'ev' | 'gameId'>, otherOdd: number | null) => {
     if (c.games < MIN_DAY_GAMES || !c.odd) return;
@@ -349,5 +349,6 @@ export function bestOfGame(data: NbaGameData): { value: NbaDayPick; likely: NbaD
     const { otherOdd, ...best } = picks.reduce((a, b) => (b[key] > a[key] ? b : a));
     return { ...best, argument: nbaArgument(data, best, otherOdd) };
   };
-  return { value: top('ev'), likely: top('estimate') };
+  const likely = top('estimate');
+  return { value: top('ev'), likely: likely.estimate > MIN_LIKELY ? likely : null };
 }

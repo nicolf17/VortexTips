@@ -30,6 +30,7 @@ if (apiKey) {
 
 import { EspnPausedError, type Lane } from './server/espnClient.ts';
 import { fetchRealMatches, fetchExactMatchStats, fetchMatchesOfDays } from './server/espnService.ts';
+import { createReview } from './server/reviewService.ts';
 import { accountRoutes } from './server/accountRoutes.ts';
 import { fetchLiveMatch } from './server/liveService.ts';
 import { fetchStandings } from './server/standingsService.ts';
@@ -60,7 +61,7 @@ app.use((req: Request, res: Response, next) => {
   const send = res.json.bind(res);
   res.json = (body: any) => {
     const [current, old] = shared;
-    if (res.statusCode === 200 && !body?.failedLeagues?.length) {
+    if (res.statusCode === 200 && !body?.failedLeagues?.length && !body?.isPartial) {
       // "t" asks for current data: no old copy
       res.set('Vercel-CDN-Cache-Control', `max-age=${current}${req.query.t ? '' : `, stale-while-revalidate=${old}`}`);
       res.set('Cache-Control', 'public, max-age=0, must-revalidate'); // browsers never show their own old copy
@@ -211,6 +212,7 @@ async function loadTrends(
     fetchTeamHistory(leagueSlug, awayId, homeId, eventId, lane),
     withOdds
       ? fetchTrendOdds(leagueSlug, eventId, homeId, awayId).catch((err) => {
+          if (lane === 'background') throw err; // without its odds a match would look like one without picks
           console.error(`Odds for ${eventId} not loaded:`, String(err));
           return null;
         })
@@ -233,39 +235,30 @@ app.get('/api/football/match-trends', async (req: Request, res: Response) => {
 });
 
 // Endpoint: strongest trends of the upcoming matches of a day
-const MAX_DAY_TRENDS = 6;
+const MAX_DAY_TRENDS = 20;
 const TOP_LEAGUES = ['UCL', 'COL', 'EPL', 'ESP', 'ITA', 'GER', 'FRA', 'LIB', 'POR', 'BRA', 'ARG', 'LMX'];
-const dayTrends = new Map<string, { data: Promise<DayPicks>; timestamp: number }>();
+type DayMatch = Awaited<ReturnType<typeof fetchRealMatches>>[number];
+const reviewDay = createReview('Trends', async (m: DayMatch) =>
+  bestOfMatch(
+    m.id, await loadTrends(m.leagueSlug, m.id, m.homeTeam.id, m.awayTeam.id, true, 'background'), m.odds, m.homeTeam.name, m.awayTeam.name, m.awayTeam.id
+  )
+);
 
 async function loadDayTrends(date: string): Promise<DayPicks> {
   const rank = (code: string) => (TOP_LEAGUES.includes(code) ? TOP_LEAGUES.indexOf(code) : 99);
   const upcoming = (await fetchRealMatches(date)).filter((m) => m.status === 'SCHEDULED');
-  const queue = upcoming
+  const chosen = upcoming
     .filter((m) => m.odds.hasRealOdds)
     .sort((a, b) => rank(a.leagueCode) - rank(b.leagueCode))
     .slice(0, MAX_DAY_TRENDS);
-  const found: NonNullable<ReturnType<typeof bestOfMatch>>[] = [];
-  let reviewed = 0;
-  await Promise.all(
-    Array.from({ length: 3 }, async () => {
-      for (let m = queue.shift(); m; m = queue.shift()) {
-        try {
-          const trends = await loadTrends(m.leagueSlug, m.id, m.homeTeam.id, m.awayTeam.id, true, 'background');
-          reviewed++;
-          const best = bestOfMatch(m.id, trends, m.odds, m.homeTeam.name, m.awayTeam.name, m.awayTeam.id);
-          if (best) found.push(best);
-        } catch (err) {
-          console.error(`Trends for ${m.id} not loaded:`, String(err));
-          if (err instanceof EspnPausedError && reviewed === 0) throw err;
-        }
-      }
-    })
-  );
+  const { results, isPartial } = await reviewDay(date, chosen);
+  const found = results.filter((r) => r !== null);
   return {
     value: found.map((f) => f.value).sort((a, b) => b.ev - a.ev),
-    likely: found.map((f) => f.likely).sort((a, b) => b.estimate - a.estimate),
-    reviewed,
+    likely: found.flatMap((f) => (f.likely ? [f.likely] : [])).sort((a, b) => b.estimate - a.estimate),
+    reviewed: results.length,
     upcoming: upcoming.length,
+    isPartial,
   };
 }
 
@@ -273,14 +266,8 @@ app.get('/api/football/day-trends', async (req: Request, res: Response) => {
   const date = String(req.query.date || '');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return res.status(400).json({ error: 'Invalid date' });
   try {
-    let entry = dayTrends.get(date);
-    if (!entry || Date.now() - entry.timestamp > 10 * 60 * 1000) {
-      entry = { data: loadDayTrends(date), timestamp: Date.now() };
-      dayTrends.set(date, entry);
-    }
-    res.json(await entry.data);
+    res.json(await loadDayTrends(date));
   } catch (err) {
-    dayTrends.delete(date);
     console.error('Error fetching day trends:', err);
     sendFailure(res, err);
   }

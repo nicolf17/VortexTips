@@ -33,12 +33,7 @@ export const OtherPicks: React.FC<{ items: OtherPick[]; store: PicksStore }> = (
               <p className="mt-1 text-sm font-bold text-white">{o.label}</p>
               <CandidateFacts candidate={o.pick} />
               <Estimate pick={o.pick} />
-              {o.pick.argument && (
-                <details className="mt-1.5">
-                  <summary className="text-xs font-bold text-sky-300 cursor-pointer">Ver argumento</summary>
-                  <PickCase argument={o.pick.argument} />
-                </details>
-              )}
+              <PickCase argument={o.pick.argument} />
             </div>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <SavePick match={o.match} selection={o.selection} tally={o.pick} odd={o.pick.odd} source="manual" store={store} />

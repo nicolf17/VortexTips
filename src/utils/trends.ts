@@ -257,12 +257,14 @@ export function estimateChance(t: { hits: number; games: number }, odd: number, 
 const MIN_DAY_GAMES = 8; // of each team or player
 /** Picks of the day, football or NBA, must be more likely than this. */
 export const MIN_ESTIMATE = 0.6;
+/** And the ones offered as the most likely, than this. */
+export const MIN_LIKELY = 0.7;
 
 /** Best market of a match by expected value and by chance, among the likely ones with a positive expected value. */
 export function bestOfMatch(
   matchId: string, trends: MatchTrends, odds: Pick<MatchOdds, 'totalLine' | 'totalOver' | 'totalUnder'>, homeName: string, awayName: string,
   awayId: string
-): { value: DayPick; likely: DayPick } | null {
+): { value: DayPick; likely: DayPick | null } | null {
   const picks = buildCandidates(trends, odds, homeName, awayName, true).flatMap((c): DayPick[] => {
     // Both teams need a record of their own: a full one must not hide an empty one
     if (!c.odd || c.parts.length === 0 || c.parts.some((p) => p.games < MIN_DAY_GAMES)) return [];
@@ -275,5 +277,6 @@ export function bestOfMatch(
     const best = picks.reduce((a, b) => (b[key] > a[key] ? b : a));
     return { ...best, argument: footballArgument(trends, best, homeName, awayName, awayId) };
   };
-  return { value: top('ev'), likely: top('estimate') };
+  const likely = top('estimate');
+  return { value: top('ev'), likely: likely.estimate > MIN_LIKELY ? likely : null };
 }

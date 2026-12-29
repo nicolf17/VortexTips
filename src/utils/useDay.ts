@@ -6,7 +6,7 @@ import { IN_PLAY_MS, PICKS_MS, QUIET_MS, useData } from './useData';
 
 const now = <T>(data: T) => ({ data, at: Date.now() });
 const HOUR = 3600 * 1000; // older picks come with odds that may have moved
-const picksOptions = { everyMs: () => PICKS_MS, maxAgeMs: HOUR };
+const picksOptions = { everyMs: () => PICKS_MS, maxAgeMs: HOUR, isPartial: (d: { isPartial?: boolean }) => Boolean(d.isPartial) };
 
 const isMatchInPlay = (m: Match) => m.status === 'LIVE' || (m.status === 'SCHEDULED' && hasKickedOff(m.dateKey, m.kickoffTime));
 const isGameInPlay = (g: NbaGame) => g.status === 'LIVE' || (g.status === 'SCHEDULED' && Date.parse(g.startsAt) <= Date.now());

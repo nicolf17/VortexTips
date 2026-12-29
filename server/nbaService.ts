@@ -1,12 +1,13 @@
 // NBA games, odds and history from ESPN's undocumented feeds, reduced to what the app shows.
-import path from 'path';
 import type {
   NbaCounts, NbaDayPicks, NbaGame, NbaGameData, NbaGameOdds, NbaHistoryGame, NbaInjury, NbaMetric, NbaPlayerGame, NbaPlayerLine, NbaRecord,
   NbaRecordTeam, NbaTeam, NbaTeamLine,
 } from '../src/types/nba.ts';
-import { EspnPausedError, espnFresh, espnJson, type Lane } from './espnClient.ts';
+import { espnFresh, espnJson, type Lane } from './espnClient.ts';
 import { bestOfGame, NBA_SAMPLE } from '../src/utils/nba.ts';
-import { CACHE_DIR, readSaved, toNumber, writeSaved } from './historyService.ts';
+import { toNumber } from './historyService.ts';
+import { createRecords } from './recordStore.ts';
+import { createReview } from './reviewService.ts';
 import { fetchProps, isCoherent, ofType, teamIdOf } from './marketsService.ts';
 
 const SITE = 'https://site.api.espn.com/apis/site/v2/sports/basketball/nba';
@@ -16,22 +17,7 @@ const GAMES_CACHE_MS = 12 * 1000;
 const DETAIL_CACHE_MS = 10 * 60 * 1000;
 const LIST_CACHE_MS = 2 * 3600 * 1000;
 
-// ---- Finished games never change, so they are kept on disk ----
-const CACHE_FILE = path.join(CACHE_DIR, 'nba-v1.json');
-const MAX_RECORDS = 3000;
-const records = new Map(readSaved<NbaRecord>(CACHE_FILE).map((r) => [r.id, r]));
-let saveTimer: NodeJS.Timeout | null = null;
-function saveSoon() {
-  saveTimer ??= setTimeout(() => {
-    saveTimer = null;
-    try {
-      while (records.size > MAX_RECORDS) records.delete(records.keys().next().value!);
-      writeSaved(CACHE_FILE, [...records.values()]);
-    } catch (err) {
-      console.error('NBA history not saved to disk:', String(err));
-    }
-  }, 3000);
-}
+const records = createRecords<NbaRecord>('nba-v1', 3000);
 
 /** Answers kept for a while; a failed one is forgotten so the next request tries again. */
 const answers = new Map<string, { data: Promise<any>; timestamp: number }>();
@@ -179,8 +165,7 @@ export function fetchNbaRecord(eventId: string, lane: Lane = 'history'): Promise
     const record: NbaRecord = { id: eventId, date: comp.date, overtime: /OT/.test(comp.status.type.detail || ''), home, away };
     // Just finished: ESPN may still correct the box score, so it is asked again next time
     if (Date.now() - Date.parse(record.date) > 6 * 3600 * 1000 && home.players.length && away.players.length) {
-      records.set(eventId, record);
-      saveSoon();
+      records.set(record);
     }
     return record;
   })().finally(() => inFlight.delete(eventId));
@@ -225,6 +210,7 @@ async function fetchHistory(teamId: string, rivalId: string, startsAt: string, l
   const isReview = lane === 'background';
   const latest = earlier.slice(0, isReview ? NBA_SAMPLE : RECENT_GAMES);
   const older = isReview ? [] : earlier.slice(RECENT_GAMES).filter((g) => g.opponentId === rivalId).slice(0, H2H_GAMES);
+  await records.preload([...latest, ...older].map((g) => g.id));
   const games = await Promise.all(
     [...latest, ...older].map(async (g, i): Promise<NbaHistoryGame | null> => {
       const record = await fetchNbaRecord(g.id, lane);
@@ -319,7 +305,11 @@ const fetchContext = (game: NbaGame): Promise<Pick<NbaGameData, 'injuries' | 'pr
   });
 
 /** Everything the game page needs. Odds, injuries and predictor only matter before the game. */
-export async function fetchNbaGameData(date: string, eventId: string, lane: Lane = 'history'): Promise<NbaGameData | null> {
+export async function fetchNbaGameData(
+  date: string, eventId: string, lane: Lane = 'history',
+  /** In the review of the day a failure must be seen: without its odds a game would look like one without picks. */
+  needsOdds = false
+): Promise<NbaGameData | null> {
   const game = (await fetchNbaGames(date)).find((g) => g.id === eventId);
   if (!game) return null;
   const isUpcoming = game.status === 'SCHEDULED';
@@ -331,7 +321,7 @@ export async function fetchNbaGameData(date: string, eventId: string, lane: Lane
   const [home, away, items, context] = await Promise.all([
     fetchHistory(game.home.id, game.away.id, game.startsAt, lane),
     fetchHistory(game.away.id, game.home.id, game.startsAt, lane),
-    isUpcoming ? optional('odds', fetchProps('nba', eventId)) : null,
+    isUpcoming ? (needsOdds ? fetchProps('nba', eventId) : optional('odds', fetchProps('nba', eventId))) : null,
     isUpcoming ? optional('injuries', fetchContext(game)) : null,
   ]);
   return {
@@ -343,39 +333,22 @@ export async function fetchNbaGameData(date: string, eventId: string, lane: Lane
   };
 }
 
-const MAX_DAY_GAMES = 10;
+const reviewDay = createReview('NBA picks', async (g: NbaGame, date) => {
+  const data = await fetchNbaGameData(date, g.id, 'background', true);
+  return { best: data && bestOfGame(data), hasPlayerOdds: Boolean(data?.playerLines.length) };
+});
 
 /** Best market of every upcoming game of a day. */
-export const fetchNbaDayPicks = (date: string): Promise<NbaDayPicks> =>
-  cached(`picks_${date}`, DETAIL_CACHE_MS, async () => {
-    const upcoming = (await fetchNbaGames(date)).filter((g) => g.status === 'SCHEDULED');
-    const queue = upcoming.filter((g) => g.odds.total).slice(0, MAX_DAY_GAMES);
-    const expected = queue.length;
-    const found: NonNullable<ReturnType<typeof bestOfGame>>[] = [];
-    let reviewed = 0;
-    let failure: unknown = null;
-    await Promise.all(
-      Array.from({ length: 3 }, async () => {
-        for (let g = queue.shift(); g; g = queue.shift()) {
-          try {
-            const data = await fetchNbaGameData(date, g.id, 'background');
-            if (!data) continue;
-            reviewed++;
-            const best = bestOfGame(data);
-            if (best) found.push(best);
-          } catch (err) {
-            failure = err;
-            console.error(`NBA picks of ${g.id} not loaded:`, String(err));
-            if (err instanceof EspnPausedError) queue.length = 0;
-          }
-        }
-      })
-    );
-    if (expected > 0 && reviewed === 0 && failure) throw failure;
-    return {
-      value: found.map((f) => f.value).sort((a, b) => b.ev - a.ev),
-      likely: found.map((f) => f.likely).sort((a, b) => b.estimate - a.estimate),
-      reviewed,
-      upcoming: upcoming.length,
-    };
-  });
+export async function fetchNbaDayPicks(date: string): Promise<NbaDayPicks> {
+  const upcoming = (await fetchNbaGames(date)).filter((g) => g.status === 'SCHEDULED');
+  const { results, isPartial } = await reviewDay(date, upcoming);
+  const found = results.flatMap((r) => (r.best ? [r.best] : []));
+  return {
+    value: found.map((f) => f.value).sort((a, b) => b.ev - a.ev),
+    likely: found.flatMap((f) => (f.likely ? [f.likely] : [])).sort((a, b) => b.estimate - a.estimate),
+    reviewed: results.length,
+    upcoming: upcoming.length,
+    withoutPlayerOdds: results.filter((r) => !r.hasPlayerOdds).length,
+    isPartial,
+  };
+}

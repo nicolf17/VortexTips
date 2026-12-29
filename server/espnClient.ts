@@ -1,7 +1,7 @@
 // Paced access to ESPN. It is a free feed without a contract: too many requests and it answers 403.
 // Requests allowed at once after a quiet moment, and then one every `everyMs`.
 // The history tolerates much less: a few hundred requests in seconds got it refused on 2026-12-28.
-const PACE = { core: { burst: 50, everyMs: 120 }, history: { burst: 10, everyMs: 250 } };
+const PACE = { core: { burst: 50, everyMs: 120 }, history: { burst: 30, everyMs: 120 } };
 const PAUSE_MS = 15 * 60 * 1000;
 
 /** core: list of matches and details. history: past matches. background: work nobody is waiting for. */

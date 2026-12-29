@@ -38,3 +38,12 @@ export const OrderSwitch: React.FC<{ value: Order; onChange: (o: Order) => void 
     ))}
   </div>
 );
+
+/** Which picks are shown in each order. */
+export const RULE: Record<Order, string> = {
+  value: 'más de 60% estimado y valor a favor', likely: 'más de 70% estimado y valor a favor',
+};
+
+/** Why an NBA day may have few picks or none. */
+export const noPlayerOdds = (games = 0): string =>
+  games > 0 ? `Aún no hay cuotas de jugadores en ${games} ${games === 1 ? 'partido' : 'partidos'} de NBA: se publican más cerca del juego y de ahí sale la mayoría de los picks.` : '';

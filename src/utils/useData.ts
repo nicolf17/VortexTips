@@ -59,6 +59,7 @@ export const QUIET_MS = 2 * 60 * 1000;
 export const PICKS_MS = 10 * 60 * 1000;
 const OLD_MS = 30 * 1000;
 const TICK_MS = 5 * 1000;
+const MAX_PARTS = 30;
 
 interface Options<T> {
   /** How often it is loaded again while the app is on screen. */
@@ -66,6 +67,8 @@ interface Options<T> {
   /** Older saved data is not shown. */
   maxAgeMs?: number;
   isMemoryOnly?: boolean;
+  /** The answer is not complete: it is asked for again until it is. */
+  isPartial?: (data: T) => boolean;
 }
 
 /** Shows the last known data at once and replaces it when the new one arrives. A failed refresh keeps what there was. */
@@ -89,7 +92,11 @@ export function useData<T>(key: string | null, load: (isFresh: boolean) => Promi
     const current = running.current;
     if (current?.key === k && (current.isFresh || !isFresh)) return current.done;
     const isCurrent = () => latest.current.key === k; // answers for a day the user already left are only saved
+    const isPartial = (data: T) => latest.current.options.isPartial?.(data) ?? false;
     const show = (value: Dated<T>) => {
+      // A complete answer stays on screen until the new one is complete too
+      const before = isPartial(value.data) ? readLast<T>(k, maxAgeMs) : null;
+      if (before && !isPartial(before.data)) return;
       saveLast(k, value, isMemoryOnly);
       if (!isCurrent()) return;
       setLoaded((prev) => (prev?.key === k && prev.value.at > value.at ? prev : { key: k, value }));
@@ -97,8 +104,9 @@ export function useData<T>(key: string | null, load: (isFresh: boolean) => Promi
     };
     const run = async () => {
       try {
-        const answer = await request(isFresh);
+        let answer = await request(isFresh);
         show(answer);
+        for (let i = 0; i < MAX_PARTS && isCurrent() && isPartial(answer.data); i++) show((answer = await request(true)));
         // The shared copy answers at once but may be old: ask for the current data right after
         if (!isFresh && Date.now() - answer.at > OLD_MS) show(await request(true));
       } catch (e) {

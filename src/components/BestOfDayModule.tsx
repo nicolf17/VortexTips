@@ -8,7 +8,7 @@ import { getLeagueMeta } from '../utils/leagueUtils';
 import { pairColors } from '../utils/teamColors';
 import { nbaPickMatch, PickMatch, PicksStore } from '../utils/usePicks';
 import { CandidateFacts } from './AiPicks';
-import { chartOf, Estimate, Order, OrderSwitch } from './FeaturedParts';
+import { chartOf, Estimate, noPlayerOdds, Order, OrderSwitch, RULE } from './FeaturedParts';
 import { NbaGamePage } from './NbaGamePage';
 import { PickCase } from './PickCase';
 import { SavePick } from './SavePick';
@@ -39,6 +39,7 @@ interface SportData<P, G> {
   games: G[];
   reviewed: number;
   upcoming: number;
+  isPartial?: boolean;
 }
 type Loaded<T> = { state: 'loading' } | { state: 'error'; message: string } | { state: 'ready'; data: T };
 
@@ -49,10 +50,10 @@ interface Source<T> {
 }
 
 /** One sport on its own, so a failure or a wait in one does not hide the other. */
-function joinSport<P, G>(games: Source<G[]>, picks: Source<Record<Order, P[]> & { reviewed: number; upcoming: number }>): Loaded<SportData<P, G>> {
+function joinSport<P, G>(games: Source<G[]>, picks: Source<Record<Order, P[]> & { reviewed: number; upcoming: number; isPartial?: boolean }>): Loaded<SportData<P, G>> {
   if (games.data && picks.data) {
-    const { value, likely, reviewed, upcoming } = picks.data;
-    return { state: 'ready', data: { games: games.data, picks: { value, likely }, reviewed, upcoming } };
+    const { value, likely, reviewed, upcoming, isPartial } = picks.data;
+    return { state: 'ready', data: { games: games.data, picks: { value, likely }, reviewed, upcoming, isPartial } };
   }
   const message = games.error || picks.error;
   return message ? { state: 'error', message } : { state: 'loading' };
@@ -146,13 +147,15 @@ export const BestOfDayModule: React.FC<{ store: PicksStore; onOpenMatch: (m: Mat
   const sources = ([['football', football], ['nba', nba]] as const).filter(([id]) => sport === 'all' || sport === id);
   const loading = sources.filter(([, r]) => r.state === 'loading').map(([id]) => NAMES[id]);
   const failed = sources.flatMap(([id, r]) => (r.state === 'error' ? [{ id, message: r.message }] : []));
+  const partial = sources.flatMap(([id, r]) => (r.state === 'ready' && r.data.isPartial ? [`${NAMES[id]} (${r.data.reviewed} de ${r.data.upcoming})`] : []));
+  const missingOdds = nba.state === 'ready' && sport !== 'football' ? noPlayerOdds(nbaPicks.data?.withoutPlayerOdds) : '';
   const reviews = sources.flatMap(([id, r]) => (r.state === 'ready' && r.data.upcoming > 0 ? [`${r.data.reviewed} de ${r.data.upcoming} de ${NAMES[id]}`] : []));
 
   return (
     <div className="space-y-4 w-full">
       <div>
         <h2 className="text-lg sm:text-xl font-bold text-white">Mejores del día</h2>
-        <p className="text-sm text-slate-300 mt-1">La mejor opción de cada partido de fútbol y NBA, con más de 60% estimado y valor a favor.</p>
+        <p className="text-sm text-slate-300 mt-1">La mejor opción de cada partido de fútbol y NBA, con {RULE[order]}.</p>
       </div>
 
       <div role="group" aria-label="Día" className="flex items-center gap-2 overflow-x-auto no-scrollbar">
@@ -192,7 +195,7 @@ export const BestOfDayModule: React.FC<{ store: PicksStore; onOpenMatch: (m: Mat
       {loading.length > 0 && (
         <p role="status" className="flex items-center gap-2 rounded-xl bg-[#141f33] px-4 py-3 text-sm text-slate-300">
           <RefreshCw className="w-4 h-4 animate-spin text-sky-400 shrink-0" />
-          Revisando {loading.join(' y ')}. La primera vez del día puede tardar uno o dos minutos.
+          Revisando {loading.join(' y ')}. Los picks van apareciendo a medida que están listos.
         </p>
       )}
       {failed.map((f) => (
@@ -201,11 +204,17 @@ export const BestOfDayModule: React.FC<{ store: PicksStore; onOpenMatch: (m: Mat
           <button type="button" onClick={() => retry(f.id)} className="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold cursor-pointer">Reintentar</button>
         </div>
       ))}
-      {shown.length === 0 && loading.length === 0 && failed.length === 0 && (
+      {partial.length > 0 && (
+        <p role="status" className="flex items-center gap-2 text-xs text-slate-300">
+          <RefreshCw className="w-3.5 h-3.5 animate-spin text-sky-400 shrink-0" /> Siguen llegando picks de {partial.join(' y ')}.
+        </p>
+      )}
+      {missingOdds && <p className="text-xs text-slate-300">{missingOdds}</p>}
+      {shown.length === 0 && loading.length === 0 && partial.length === 0 && failed.length === 0 && (
         <p className="p-8 rounded-2xl bg-[#111D30] text-center text-sm text-slate-300">
           {reviews.length === 0
             ? 'No hay partidos por jugar este día.'
-            : 'Ninguna opción de este día supera el 60% estimado con valor a favor. Si faltan varios días, puede que aún no haya cuotas publicadas.'}
+            : `Ninguna opción de este día tiene ${RULE[order]}.`}
         </p>
       )}
       {shown.length > 0 && (

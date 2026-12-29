@@ -1,52 +1,34 @@
 // Finished matches from ESPN, reduced to the numbers the charts, the picks and the referee table use.
-import fs from 'fs';
 import path from 'path';
 import type {
   HistoryGame, LeagueReferees, MatchRecord, PlayerGame, RecordTeam, RefereeStats, TeamCounts,
 } from '../src/types/football.ts';
 import { average } from '../src/utils/trends.ts';
 import { espnJson, type Lane } from './espnClient.ts';
+import { CACHE_DIR, createRecords, readSaved, writeSaved } from './recordStore.ts';
 import { translateTeamName } from './espnService.ts';
 
 const SITE = 'https://site.api.espn.com/apis/site/v2/sports/soccer';
 const RECENT_GAMES = 20;
 const H2H_GAMES = 10;
+const REVIEW_GAMES = 10; // what the review of the day counts
 const LEAGUE_MATCHES = 40; // for the league averages
 const REFEREE_MATCHES = 80;
 const LIST_CACHE_MS = 6 * 3600 * 1000; // teams play every few days, and every list avoided is a request less
 
-// ---- Finished matches never change, so they are kept on disk ----
-export const CACHE_DIR = path.resolve(process.cwd(), '.cache');
-const CACHE_FILE = path.join(CACHE_DIR, 'matches-v1.json');
 const LISTS_FILE = path.join(CACHE_DIR, 'lists-v1.json');
-const MAX_RECORDS = 8000;
-export const readSaved = <T>(file: string): T[] => {
-  try {
-    return JSON.parse(fs.readFileSync(file, 'utf8'));
-  } catch {
-    return []; // First run, or an unreadable file: it is built again
-  }
-};
-export const writeSaved = (file: string, items: unknown[]) => {
-  fs.mkdirSync(CACHE_DIR, { recursive: true });
-  const temp = `${file}.${process.pid}`;
-  fs.writeFileSync(temp, JSON.stringify(items));
-  fs.renameSync(temp, file);
-};
-const records = new Map(readSaved<MatchRecord>(CACHE_FILE).map((r) => [r.id, r]));
+const records = createRecords<MatchRecord>('matches-v1', 8000);
 const lists = new Map(
   readSaved<[string, { data: unknown; timestamp: number }]>(LISTS_FILE).filter(([, l]) => Date.now() - l.timestamp < LIST_CACHE_MS)
 );
 let saveTimer: NodeJS.Timeout | null = null;
-function saveSoon() {
+function saveListsSoon() {
   saveTimer ??= setTimeout(() => {
     saveTimer = null;
     try {
-      while (records.size > MAX_RECORDS) records.delete(records.keys().next().value!);
-      writeSaved(CACHE_FILE, [...records.values()]);
       writeSaved(LISTS_FILE, [...lists]);
     } catch (err) {
-      console.error('Match history not saved to disk:', String(err));
+      console.error('Match lists not saved to disk:', String(err));
     }
   }, 3000);
 }
@@ -131,8 +113,7 @@ export function fetchRecord(leagueSlug: string, eventId: string, lane: Lane = 'h
     // Just finished or without statistics: ESPN may still complete it, so it is asked again next time
     const isSettled = Date.now() - new Date(record.date).getTime() > 6 * 3600 * 1000;
     if (isSettled && home.stats.shots !== null) {
-      records.set(eventId, record);
-      saveSoon();
+      records.set(record);
     }
     return record;
   })().finally(() => inFlight.delete(eventId));
@@ -156,7 +137,7 @@ function cachedList<T>(key: string, load: () => Promise<T>): Promise<T> {
   const request = load()
     .then((data) => {
       lists.set(key, { data, timestamp: Date.now() });
-      saveSoon();
+      saveListsSoon();
       return data;
     })
     .finally(() => loadingLists.delete(key));
@@ -199,8 +180,10 @@ export async function fetchTeamHistory(
   const all = await listTeamMatches(leagueSlug, teamId, lane);
   const viewed = all.find((m) => m.id === eventId);
   const earlier = viewed ? all.filter((m) => m.id !== eventId && m.date < viewed.date) : all;
-  const recentGames = earlier.slice(0, RECENT_GAMES);
-  const older = earlier.slice(RECENT_GAMES).filter((m) => m.opponentId === rivalId).slice(0, H2H_GAMES);
+  const isReview = lane === 'background';
+  const recentGames = earlier.slice(0, isReview ? REVIEW_GAMES : RECENT_GAMES);
+  const older = isReview ? [] : earlier.slice(RECENT_GAMES).filter((m) => m.opponentId === rivalId).slice(0, H2H_GAMES);
+  await records.preload([...recentGames, ...older].map((m) => m.id));
 
   const games = await Promise.all(
     [...recentGames, ...older].map(async (m, i): Promise<HistoryGame | null> => {

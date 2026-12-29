@@ -8,7 +8,7 @@ import { pairColors } from '../utils/teamColors';
 import { PicksStore } from '../utils/usePicks';
 import { CandidateFacts } from './AiPicks';
 import { CountryFlag } from './CountryFlag';
-import { chartOf, Estimate, Order, ORDERS, OrderSwitch } from './FeaturedParts';
+import { chartOf, Estimate, Order, ORDERS, OrderSwitch, RULE } from './FeaturedParts';
 import { OtherPicks } from './OtherPicks';
 import { PickCase } from './PickCase';
 import { SavePick } from './SavePick';
@@ -54,14 +54,15 @@ export const DayRadarBanner: React.FC<DayRadarBannerProps> = ({ selectedDate, on
   if (!hasUpcoming) return null;
   if (picks.length === 0) {
     return (
-      <p role="status" className="flex items-center gap-2 rounded-2xl bg-[#141f33] px-4 py-3.5 text-sm text-slate-300">
+      <div role="status" className="flex items-center gap-2 rounded-2xl bg-[#141f33] px-4 py-3.5 text-sm text-slate-300">
         <Flame className={`w-4 h-4 text-sky-400 shrink-0 ${state === 'loading' ? 'animate-pulse' : ''}`} />
         {state === 'loading'
           ? 'Buscando las mejores opciones del día. Puede tardar un minuto...'
           : state === 'error'
             ? 'No se pudieron calcular las tendencias del día.'
-            : 'Ningún mercado revisado de este día supera el 60% estimado con valor a favor.'}
-      </p>
+            : trends!.isPartial ? `Revisando partidos: ${trends!.reviewed} listos...` : `Ningún mercado revisado de este día tiene ${RULE[order]}.`}
+        {order === 'likely' && Boolean(trends?.value.length) && <OrderSwitch value={order} onChange={setOrder} />}
+      </div>
     );
   }
 
@@ -120,7 +121,7 @@ export const DayRadarBanner: React.FC<DayRadarBannerProps> = ({ selectedDate, on
         )}
       </div>
       <p className="px-4 sm:px-6 py-3 border-t border-slate-750 text-[11px] text-slate-400">
-        Solo opciones con más de 60% estimado y valor a favor. El estimado mezcla los últimos 10 partidos con lo que dice la cuota; el EV
+        Solo opciones con {RULE[order]}. El estimado mezcla los últimos 10 partidos con lo que dice la cuota; el EV
         es la ganancia media esperada si fuera exacto: no es seguro.{' '}
         {trends!.reviewed < trends!.upcoming && `Se revisaron ${trends!.reviewed} de ${trends!.upcoming} partidos por jugar, los de las ligas principales.`}
       </p>

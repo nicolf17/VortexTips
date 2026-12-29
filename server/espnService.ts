@@ -314,7 +314,7 @@ const summaryCache = new Map<string, { data: any; timestamp: number }>();
 
 // Fetch exact real statistics, lineups and events from match summary endpoint
 export async function fetchRawSummary(leagueSlug: string, eventId: string): Promise<any | null> {
-  return espnFresh(`http://site.api.espn.com/apis/site/v2/sports/soccer/${leagueSlug}/summary?event=${eventId}`);
+  return espnFresh(`https://site.api.espn.com/apis/site/v2/sports/soccer/${leagueSlug}/summary?event=${eventId}`);
 }
 
 export async function fetchExactMatchStats(leagueSlug: string, eventId: string) {
@@ -634,7 +634,7 @@ async function loadMatchesOfDay(dateStr?: string): Promise<RawEspnMatch[]> {
   await Promise.allSettled(
     leagues.map(async (league) => {
       try {
-        const url = `http://site.api.espn.com/apis/site/v2/sports/soccer/${league.slug}/scoreboard?dates=${targetDate.replace(/-/g, '')}`;
+        const url = `https://site.api.espn.com/apis/site/v2/sports/soccer/${league.slug}/scoreboard?dates=${targetDate.replace(/-/g, '')}`;
         results.push(...parseScoreboard(league, await espnJson(url)));
         leaguesLoaded++;
       } catch (err) {
@@ -670,7 +670,7 @@ export function fetchMatchesOfDays(days: string[]) {
     const lists = await Promise.all(
       LEAGUES_CONFIG.flatMap((league) =>
         months.map(async (month) => {
-          const url = `http://site.api.espn.com/apis/site/v2/sports/soccer/${league.slug}/scoreboard?dates=${month}&limit=500`;
+          const url = `https://site.api.espn.com/apis/site/v2/sports/soccer/${league.slug}/scoreboard?dates=${month}&limit=500`;
           try {
             return parseScoreboard(league, await espnJson(url));
           } catch {

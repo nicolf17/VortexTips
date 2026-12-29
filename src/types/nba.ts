@@ -145,6 +145,10 @@ export interface NbaDayPicks {
   likely: NbaDayPick[];
   reviewed: number;
   upcoming: number;
+  /** Reviewed games whose player odds are not published yet. */
+  withoutPlayerOdds?: number;
+  /** There are matches left to review: ask again. */
+  isPartial?: boolean;
 }
 
 export type VerdictId = 'winner' | 'handicap' | 'total';

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Check, X } from 'lucide-react';
+import { Check, ChevronDown, X } from 'lucide-react';
 import type { PickArgument } from '../types/football';
 import { getLocalizedTeamName } from '../utils/localization';
 
@@ -7,7 +7,12 @@ import { getLocalizedTeamName } from '../utils/localization';
 export const PickCase: React.FC<{ argument?: PickArgument; risk?: string }> = ({ argument: a, risk }) => {
   if (!a) return risk ? <p className="text-xs text-amber-200 mt-1">En contra: {risk}</p> : null;
   return (
-    <div className="mt-3 space-y-3 text-sm text-slate-200 leading-relaxed">
+    <details className="mt-2 group">
+      <summary className="flex items-center gap-1 w-fit text-xs font-bold text-sky-300 hover:text-sky-200 cursor-pointer list-none [&::-webkit-details-marker]:hidden">
+        <ChevronDown className="w-4 h-4 transition-transform group-open:rotate-180" />
+        <span className="group-open:hidden">Ver argumento</span><span className="hidden group-open:inline">Ocultar argumento</span>
+      </summary>
+    <div className="mt-2 space-y-3 text-sm text-slate-200 leading-relaxed">
       <p>{a.intro}</p>
       {a.latest.filter((l) => l.games.length > 0).map((l) => (
         <div key={l.title}>
@@ -37,5 +42,6 @@ export const PickCase: React.FC<{ argument?: PickArgument; risk?: string }> = ({
       )}
       {a.closing && <p>{a.closing}</p>}
     </div>
+    </details>
   );
 };
