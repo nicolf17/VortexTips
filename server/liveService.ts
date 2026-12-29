@@ -26,6 +26,7 @@ const footballPlayers = (data: any, teamId: string): LivePlayer[] =>
       position: p.position?.abbreviation || '',
       starter: Boolean(p.starter),
       state: p.subbedOut ? 'off' : p.starter || p.subbedIn ? 'playing' : 'bench',
+      isOnField: Boolean(p.starter || p.subbedIn) && !p.subbedOut && !toNumber(p.stats?.find((s: any) => s.name === 'redCards')?.value),
       subMinute: (p.plays || []).find((x: any) => x.substitution)?.clock?.displayValue || null,
       stats: { ...playerCounts(p), saves: toNumber(p.stats?.find((s: any) => s.name === 'saves')?.value) },
     }));
@@ -44,6 +45,7 @@ const nbaPlayers = (data: any, teamId: string): LivePlayer[] => {
         position: a.athlete.position?.abbreviation || '',
         starter: Boolean(a.starter),
         state: minutes || stats.points ? 'playing' : 'bench',
+        isOnField: Boolean(a.active),
         subMinute: null,
         stats: { ...stats, minutes, fouls },
       };
@@ -61,6 +63,9 @@ export async function fetchLiveMatch(leagueSlug: string, eventId: string): Promi
   const team = (side: 'home' | 'away'): LiveTeam | null => {
     const parsed = (isNba ? parseNbaTeam : parseFootballTeam)(data, side);
     if (!parsed) return null;
+    const players = isNba ? nbaPlayers(data, parsed.id) : footballPlayers(data, parsed.id);
+    // In the NBA there are always five: any other number means ESPN is halfway through a change
+    const isKnown = state === 'in' && (!isNba || players.filter((p) => p.isOnField).length === 5);
     const score = state === 'pre' ? null : toNumber(comp.competitors.find((c: any) => c.homeAway === side)?.score);
     return {
       id: parsed.id,
@@ -68,7 +73,7 @@ export async function fetchLiveMatch(leagueSlug: string, eventId: string): Promi
       formation: (data.rosters || []).find((r: any) => String(r.team?.id) === parsed.id)?.formation || null,
       score,
       stats: { ...parsed.stats },
-      players: isNba ? nbaPlayers(data, parsed.id) : footballPlayers(data, parsed.id),
+      players: isKnown ? players : players.map((p) => ({ ...p, isOnField: false })),
     };
   };
   const [home, away] = [team('home'), team('away')];

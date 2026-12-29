@@ -59,7 +59,8 @@ const TeamTable: React.FC<{ team: LiveTeam; name: string; live: LiveMatch; match
                       </button>
                       <span className="hidden sm:block w-5 text-center font-bold text-slate-400 tabular-nums shrink-0">{p.jersey}</span>
                       <span className="min-w-0">
-                        <span className={`block truncate font-semibold ${isIdle ? 'text-slate-400' : 'text-white'}`} title={p.name}>
+                        <span className={`block truncate font-semibold ${isIdle && !p.isOnField ? 'text-slate-400' : 'text-white'}`} title={p.name}>
+                          {p.isOnField && <span role="img" aria-label="En cancha" title="En cancha" className="inline-block w-2 h-2 mr-1.5 rounded-full bg-emerald-400 align-middle" />}
                           <span className={hasStarted ? 'sm:hidden' : 'hidden'}>{p.shortName}</span>
                           <span className={hasStarted ? 'hidden sm:inline' : ''}>{p.name}</span>
                         </span>
@@ -132,6 +133,9 @@ export const LivePlayers: React.FC<{ live: LiveMatch | null; hasFailed: boolean;
           </button>
         ))}
       </div>
+      {live[side].players.some((p) => p.isOnField) && (
+        <p className="flex items-center gap-1.5 text-xs text-slate-300"><span className="w-2 h-2 rounded-full bg-emerald-400" /> En cancha ahora</p>
+      )}
       {live[side].players.length > 0 ? (
         <TeamTable key={side} team={live[side]} name={names[side]} live={live} match={match} columns={columns} />
       ) : (

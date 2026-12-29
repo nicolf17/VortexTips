@@ -5,8 +5,10 @@ export interface LivePlayer {
   jersey: string;
   position: string;
   starter: boolean;
-  /** bench: has not played yet. off: was replaced (football only; ESPN does not say who is on the court in the NBA). */
+  /** bench: has not played yet. off: was replaced (football only). */
   state: 'bench' | 'playing' | 'off';
+  /** On the pitch or the court right now. Always false when the match is not being played. */
+  isOnField: boolean;
   /** Minute of the substitution, "72'". */
   subMinute: string | null;
   stats: Record<string, number | null>;
