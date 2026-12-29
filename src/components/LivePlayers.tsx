@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Star } from 'lucide-react';
 import { LiveMatch, LivePlayer, LiveTeam } from '../types/live';
 import { columnsOf, lineupText, positionGroup, positionName, StatColumn } from '../utils/live';
@@ -88,6 +88,8 @@ const TeamTable: React.FC<{ team: LiveTeam; name: string; live: LiveMatch; match
 /** Lineups before the match, and what each player has done once it starts. */
 export const LivePlayers: React.FC<{ live: LiveMatch | null; hasFailed: boolean; match: PickMatch }> = ({ live, hasFailed, match }) => {
   const { tracked } = useTracking();
+  const [side, setSide] = useState<'home' | 'away'>('home');
+  const names = { home: match.homeTeam.name, away: match.awayTeam.name };
   const box = 'bg-[#182337] rounded-xl p-5 border border-slate-750 text-sm text-slate-300';
   if (!live) {
     return <p role="status" className={box}>{hasFailed ? 'No se pudieron cargar los jugadores. Se intenta de nuevo en unos segundos.' : 'Cargando jugadores...'}</p>;
@@ -117,14 +119,28 @@ export const LivePlayers: React.FC<{ live: LiveMatch | null; hasFailed: boolean;
           {picks.map((p) => <PickProgressRow key={p.id} pick={p} live={live} />)}
         </section>
       )}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
-        <TeamTable team={live.home} name={match.homeTeam.name} live={live} match={match} columns={columns} />
-        <TeamTable team={live.away} name={match.awayTeam.name} live={live} match={match} columns={columns} />
+      <div role="group" aria-label="Equipo" className="flex gap-1 p-1 rounded-xl bg-[#0f1725]">
+        {(['home', 'away'] as const).map((s) => (
+          <button
+            key={s}
+            type="button"
+            aria-pressed={side === s}
+            onClick={() => setSide(s)}
+            className={`flex-1 min-w-0 truncate px-3 py-2 rounded-lg text-sm font-bold cursor-pointer ${side === s ? 'bg-[#17365f] text-white' : 'text-slate-400 hover:text-white'}`}
+          >
+            {names[s]}
+          </button>
+        ))}
       </div>
+      {live[side].players.length > 0 ? (
+        <TeamTable key={side} team={live[side]} name={names[side]} live={live} match={match} columns={columns} />
+      ) : (
+        <p className={box}>Jugadores de {names[side]}: {NOT_AVAILABLE.toLowerCase()}.</p>
+      )}
       <p className="text-[11px] text-slate-400">
         Toca la estrella para seguir a un jugador en Mis picks.{' '}
         {live.state !== 'pre' && `${columns.map((c) => `${c.short}: ${c.label.toLowerCase()}`).join(' • ')}. `}
-        {live.state === 'in' && 'Se actualiza cada 30 segundos; ESPN puede ir uno o dos minutos por detrás.'}
+        {live.state === 'in' && 'Se actualiza cada 20 segundos; ESPN puede ir uno o dos minutos por detrás.'}
       </p>
     </div>
   );
