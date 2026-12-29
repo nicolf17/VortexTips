@@ -214,7 +214,6 @@ export function getLeagueMeta(leagueName?: string, leagueCode?: string): LeagueM
   if (name.includes('colombia') || name.includes('betplay') || name.includes('dimayor')) {
     return KNOWN_LEAGUES.COL;
   }
-  if (name.includes('championship')) return { code: 'EFL', name: 'EFL Championship', shortName: 'Championship', icon: '🏴󠁧󠁢󠁥󠁮󠁧󠁿', country: 'Inglaterra', isInternational: false };
   if (name.includes('champions')) {
     return KNOWN_LEAGUES.UCL;
   }

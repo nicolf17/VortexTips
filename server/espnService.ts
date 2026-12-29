@@ -256,7 +256,6 @@ export const LEAGUES_CONFIG = [
   { slug: 'nor.1', code: 'NOR', name: 'Eliteserien de Noruega', icon: '🇳🇴' },
   { slug: 'swe.1', code: 'SWE', name: 'Allsvenskan de Suecia', icon: '🇸🇪' },
   { slug: 'pol.1', code: 'POL', name: 'Ekstraklasa de Polonia', icon: '🇵🇱' },
-  { slug: 'eng.2', code: 'EFL', name: 'EFL Championship', icon: '🏴󠁧󠁢󠁥󠁮󠁧󠁿' },
   { slug: 'esp.2', code: 'ESP2', name: 'LaLiga Hypermotion', icon: '🇪🇸' },
 
   // South American Leagues & Tournaments

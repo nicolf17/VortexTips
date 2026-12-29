@@ -41,7 +41,7 @@ const CATEGORIES: LeagueCategory[] = [
 ];
 
 const TOP_LEAGUES = ['UCL', 'COL', 'LMX', 'EPL', 'ESP', 'ITA', 'GER', 'FRA', 'LIB', 'SUD'];
-const EUROPE_LEAGUES = ['UCL', 'UEL', 'UECL', 'EPL', 'ESP', 'ITA', 'GER', 'FRA', 'POR', 'NED', 'TUR', 'BEL', 'ESP2', 'EFL'];
+const EUROPE_LEAGUES = ['UCL', 'UEL', 'UECL', 'EPL', 'ESP', 'ITA', 'GER', 'FRA', 'POR', 'NED', 'TUR', 'BEL', 'ESP2'];
 const AMERICA_LEAGUES = ['COL', 'LMX', 'LIB', 'SUD', 'BRA', 'ARG', 'MLS'];
 
 export const CompetitionsModal: React.FC<CompetitionsModalProps> = ({
