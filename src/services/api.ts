@@ -1,3 +1,4 @@
+import type { Dated } from '../utils/useData';
 import type { LiveMatch } from '../types/live';
 import type { TrackedMatch } from '../utils/alerts';
 import type { SyncItems } from '../utils/sync';
@@ -28,6 +29,10 @@ export interface RealMatchesApiResponse {
   timestamp: string;
   matches: Match[];
 }
+
+/** Address of an answer the CDN shares. A fresh one is shared only by those who ask within the same 10 seconds. */
+const shared = (path: string, params: Record<string, string>, isFresh = false) =>
+  `${path}?${new URLSearchParams({ ...params, cdn: path.split('/').pop()!, ...(isFresh ? { t: String(Math.floor(Date.now() / 10000)) } : {}) })}`;
 
 /** Only the name is published; averages stay null until a real source is connected. */
 export function refereeFromName(name: string | null | undefined): RefereeInfo | undefined {
@@ -105,31 +110,23 @@ function toMatch(raw: any): Match {
 
 /** Matches of several days; leagues that could not be loaded are named, never hidden. */
 export async function fetchMatchesOfDays(days: string[]): Promise<{ matches: Match[]; failedLeagues: string[] }> {
-  const data = await getJson<{ matches: any[]; failedLeagues: string[] }>(`/api/football/matches-of-days?days=${days.join()}`);
+  const data = await getJson<{ matches: any[]; failedLeagues: string[] }>(shared('/api/football/matches-of-days', { days: days.join() }));
   return { matches: data.matches.map(toMatch), failedLeagues: data.failedLeagues };
 }
 
-export async function fetchLiveFootballMatches(dateStr?: string): Promise<Match[]> {
-  try {
-    const url = dateStr ? `/api/football/real-matches?date=${dateStr}` : '/api/football/real-matches';
-    const response = await fetch(url);
-    if (!response.ok) throw new Error('Network error');
-    const data = await response.json();
-    if (data.matches && Array.isArray(data.matches)) {
-      // Convert raw match data to Match type
-      return data.matches.map(toMatch);
-    }
-    throw new Error('Unexpected response');
-  } catch (err) {
-    // Rethrown on purpose: "could not load" must not look like "no matches today"
-    console.error('Error in fetchLiveFootballMatches:', err);
-    throw err;
-  }
+/** Failures are thrown: "could not load" must not look like "no matches today". */
+export async function fetchDayMatches(dateKey: string, isFresh: boolean): Promise<Dated<Match[]>> {
+  const { matches, timestamp } = await getJson<{ matches: any[]; timestamp: string }>(
+    shared('/api/football/real-matches', { date: dateKey }, isFresh)
+  );
+  if (!Array.isArray(matches)) throw new Error('Unexpected response');
+  return { data: matches.map(toMatch), at: Date.parse(timestamp) };
 }
+export const fetchLiveFootballMatches = async (dateKey: string): Promise<Match[]> => (await fetchDayMatches(dateKey, true)).data;
 
 /** Both teams to score and corners for the matches of a day, by match id. */
 export async function fetchDayMarkets(dateKey: string): Promise<Record<string, BasicMarkets>> {
-  const res = await fetch(`/api/football/day-markets?date=${encodeURIComponent(dateKey)}`);
+  const res = await fetch(shared('/api/football/day-markets', { date: dateKey }));
   if (!res.ok) throw new Error('Day markets not available');
   return (await res.json()).markets || {};
 }
@@ -164,17 +161,20 @@ export const fetchMatchTrends = (match: Match): Promise<MatchTrends> =>
 
 /** Best markets among the main matches of a day. */
 export const fetchDayTrends = (dateKey: string): Promise<DayPicks> =>
-  getJson(`/api/football/day-trends?date=${encodeURIComponent(dateKey)}`);
+  getJson(shared('/api/football/day-trends', { date: dateKey }));
 
 export const fetchMatchRecord = async (leagueSlug: string, eventId: string): Promise<MatchRecord | null> =>
   (await getJson<{ record: MatchRecord | null }>(`/api/football/match-record?${new URLSearchParams({ leagueSlug, eventId })}`)).record;
 
-export const fetchNbaGames = async (dateKey: string): Promise<NbaGame[]> =>
-  (await getJson<{ games: NbaGame[] }>(`/api/nba/games?date=${encodeURIComponent(dateKey)}`)).games;
+export async function fetchDayGames(dateKey: string, isFresh: boolean): Promise<Dated<NbaGame[]>> {
+  const { games, timestamp } = await getJson<{ games: NbaGame[]; timestamp: string }>(shared('/api/nba/games', { date: dateKey }, isFresh));
+  return { data: games, at: Date.parse(timestamp) };
+}
+export const fetchNbaGames = async (dateKey: string): Promise<NbaGame[]> => (await fetchDayGames(dateKey, true)).data;
 
 /** Best market of each upcoming game of a day. */
 export const fetchNbaDayPicks = (dateKey: string): Promise<NbaDayPicks> =>
-  getJson(`/api/nba/day-picks?date=${encodeURIComponent(dateKey)}`);
+  getJson(shared('/api/nba/day-picks', { date: dateKey }));
 
 export const fetchNbaGameData = (date: string, eventId: string): Promise<NbaGameData> =>
   getJson(`/api/nba/game-data?${new URLSearchParams({ date, eventId })}`);

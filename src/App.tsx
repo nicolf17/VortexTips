@@ -14,9 +14,12 @@ import { BestOfDayModule } from './components/BestOfDayModule';
 import { NbaModule } from './components/NbaModule';
 import { StandingsModal } from './components/StandingsModal';
 import { Footer } from './components/Footer';
-import { getTodayTabInfo, getDynamicDaysCarousel, getColombiaCurrentTimeStr, hasKickedOff } from './utils/dateUtils';
+import { getTodayTabInfo, getDynamicDaysCarousel } from './utils/dateUtils';
 import { getLeagueMeta } from './utils/leagueUtils';
-import { LIVE_REFRESH_MS } from './utils/useMatchSummary';
+import { useDayMatches } from './utils/useDay';
+import { refreshAll, useData } from './utils/useData';
+import { DataAge } from './components/DataAge';
+import { PullToRefresh } from './components/PullToRefresh';
 import { usePicks } from './utils/usePicks';
 import { useAccount } from './utils/useAccount';
 import { AccountDialog } from './components/AccountDialog';
@@ -37,6 +40,8 @@ import {
   Star,
 } from 'lucide-react';
 
+const NO_MATCHES: Match[] = [];
+
 export default function App() {
   const todayInfo = getTodayTabInfo();
   const carouselDays = getDynamicDaysCarousel();
@@ -54,7 +59,9 @@ export default function App() {
   const [searchQuery, setSearchQuery] = useState<string>('');
   
   // Real match state
-  const [baseMatches, setMatches] = useState<Match[]>([]);
+  const dateKey = (carouselDays.find((d) => d.label === selectedDate) || todayInfo).dateKey;
+  const day = useDayMatches(dateKey);
+  const baseMatches = day.data || NO_MATCHES;
   const [dayMarkets, setDayMarkets] = useState<Record<string, BasicMarkets>>({});
 
   // Extra markets arrive after the matches, so the list never waits for them
@@ -77,14 +84,14 @@ export default function App() {
     [baseMatches, dayMarkets]
   );
 
-  const loadDayMarkets = (dateKey: string) =>
-    fetchDayMarkets(dateKey)
-      .then((markets) => setDayMarkets((prev) => ({ ...prev, ...markets })))
-      .catch((e) => console.error('Extra markets not loaded:', e));
-  const [isLoadingMatches, setIsLoadingMatches] = useState<boolean>(true);
-  const [hasLoadError, setHasLoadError] = useState<boolean>(false);
-  const latestRequest = useRef(0);
-  const [lastApiSync, setLastApiSync] = useState<string>(getColombiaCurrentTimeStr());
+  const hasMatches = baseMatches.length > 0;
+  const { data: loadedMarkets } = useData(hasMatches ? `markets_${dateKey}` : null, () => fetchDayMarkets(dateKey).then((data) => ({ data, at: Date.now() })), {
+    everyMs: () => 5 * 60 * 1000,
+    isMemoryOnly: true,
+  });
+  useEffect(() => {
+    if (loadedMarkets) setDayMarkets((prev) => ({ ...prev, ...loadedMarkets }));
+  }, [loadedMarkets]);
 
   // Favourites are the followed matches; these are the ones saved before, still without their details
   const [legacyFavorites, setLegacyFavorites] = useState<string[]>(() => {
@@ -227,78 +234,6 @@ export default function App() {
     const match = matches.find((m) => m.id === matchId);
     if (match) tracking.toggleMatch(match);
   };
-
-  // Load matches anchored to current day
-  const loadMatches = async (dateLabel: string) => {
-    const request = ++latestRequest.current; // ignore answers for a day the user already left
-    setIsLoadingMatches(true);
-    setHasLoadError(false);
-    try {
-      const matchedDay = carouselDays.find((d) => d.label === dateLabel) || todayInfo;
-      const apiDate = matchedDay.dateKey;
-      const liveData = await fetchLiveFootballMatches(apiDate);
-      if (request !== latestRequest.current) return;
-      setMatches(liveData);
-      loadDayMarkets(apiDate);
-      setLastApiSync(getColombiaCurrentTimeStr());
-    } catch (e) {
-      if (request !== latestRequest.current) return;
-      console.error('Error fetching real matches:', e);
-      setMatches([]);
-      setHasLoadError(true);
-    } finally {
-      if (request === latestRequest.current) setIsLoadingMatches(false);
-    }
-  };
-
-  // Load matches whenever the selected date changes
-  useEffect(() => {
-    loadMatches(selectedDate);
-  }, [selectedDate]);
-
-  // Silent background revalidation when user returns to tab / window focus ("cuando uno salga y vuelva ya esten las cosas al tanto")
-  useEffect(() => {
-    const handleSyncOnReturn = () => {
-      if (document.visibilityState === 'visible') {
-        const matchedDay = carouselDays.find((d) => d.label === selectedDate) || todayInfo;
-        const request = latestRequest.current;
-        fetchLiveFootballMatches(matchedDay.dateKey)
-          .then((fresh) => {
-            if (request === latestRequest.current) {
-              setMatches(fresh);
-              loadDayMarkets(matchedDay.dateKey);
-              setHasLoadError(false);
-              setLastApiSync(getColombiaCurrentTimeStr());
-            }
-          })
-          .catch((e) => console.log('Silent sync in background:', e));
-      }
-    };
-
-    document.addEventListener('visibilitychange', handleSyncOnReturn);
-    window.addEventListener('focus', handleSyncOnReturn);
-    return () => {
-      document.removeEventListener('visibilitychange', handleSyncOnReturn);
-      window.removeEventListener('focus', handleSyncOnReturn);
-    };
-  }, [selectedDate, carouselDays, todayInfo]);
-
-  // While something is being played (or should have kicked off), refresh quietly
-  const hasMatchesInPlay = () =>
-    baseMatches.some((m) => m.status === 'LIVE' || (m.status === 'SCHEDULED' && hasKickedOff(m.dateKey, m.kickoffTime)));
-  const inPlayRef = useRef(hasMatchesInPlay);
-  inPlayRef.current = hasMatchesInPlay;
-  useEffect(() => {
-    const dateKey = (carouselDays.find((d) => d.label === selectedDate) || todayInfo).dateKey;
-    const timer = setInterval(() => {
-      if (document.visibilityState !== 'visible' || !inPlayRef.current()) return;
-      const request = latestRequest.current;
-      fetchLiveFootballMatches(dateKey)
-        .then((fresh) => request === latestRequest.current && setMatches(fresh))
-        .catch((e) => console.error('Live refresh failed:', e));
-    }, LIVE_REFRESH_MS);
-    return () => clearInterval(timer);
-  }, [selectedDate]);
 
   // Current day metadata object
   const currentSelectedDayObj = useMemo(() => {
@@ -470,8 +405,8 @@ export default function App() {
         activeModule={activeModule}
         onChangeModule={handleModuleChange}
         onOpenSearch={() => handleModuleChange('buscador')}
-        onRefreshData={() => loadMatches(selectedDate)}
-        isRefreshing={isLoadingMatches}
+        onRefreshData={refreshAll}
+        isRefreshing={day.isLoading}
         onResetToHome={handleResetToHome}
         account={accountStore.config?.googleClientId ? { user: accountStore.account, onOpen: () => setIsAccountOpen(true) } : null}
       />
@@ -635,12 +570,12 @@ export default function App() {
 
                 {/* Minimalist Manual Refresh Button (the header already has one on phones) */}
                 <button
-                  onClick={() => loadMatches(selectedDate)}
-                  disabled={isLoadingMatches}
+                  onClick={() => day.reload()}
+                  disabled={day.isLoading}
                   className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#19283E] hover:bg-slate-800 text-slate-300 hover:text-white font-bold transition-all cursor-pointer text-xs border border-slate-750 shrink-0"
                   title="Actualizar partidos del día"
                 >
-                  <RefreshCw className={`w-3.5 h-3.5 ${isLoadingMatches ? 'animate-spin text-slate-300' : 'text-slate-400'}`} />
+                  <RefreshCw className={`w-3.5 h-3.5 ${day.isLoading ? 'animate-spin text-slate-300' : 'text-slate-400'}`} />
                   <span>Actualizar</span>
                 </button>
               </div>
@@ -648,6 +583,7 @@ export default function App() {
 
             {/* Clean Matches of the Day List: Compact Flashscore Layout Grouped by League */}
             <div className="space-y-3 w-full min-w-0">
+              <DataAge at={day.at} isLoading={day.isLoading} error={day.error} />
               <div className="flex items-center justify-between">
                 <h3 className="font-bold text-white text-base tracking-tight flex items-center gap-2">
                   {selectedStatus === 'FAVORITES' ? (
@@ -668,19 +604,19 @@ export default function App() {
                 </h3>
               </div>
 
-              {isLoadingMatches ? (
+              {day.isLoading && !day.data ? (
                 <div className="p-12 text-center rounded-2xl bg-[#111D30] border border-slate-750 text-xs sm:text-sm text-slate-300 flex flex-col items-center justify-center gap-2 font-bold">
                   <RefreshCw className="w-6 h-6 animate-spin text-sky-400" />
                   <span>Sincronizando partidos oficiales (Hora Colombia)...</span>
                 </div>
-              ) : hasLoadError ? (
+              ) : day.error && !day.data ? (
                 <div role="alert" className="p-8 sm:p-10 rounded-2xl bg-[#111D30] border border-amber-600/50 text-center space-y-3">
                   <p className="text-sm font-bold text-white">No se pudieron cargar los partidos</p>
                   <p className="text-xs text-slate-300">
                     Falló la conexión con el servidor o con ESPN. Revisa tu internet e inténtalo de nuevo.
                   </p>
                   <button
-                    onClick={() => loadMatches(selectedDate)}
+                    onClick={() => day.reload()}
                     className="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs cursor-pointer"
                   >
                     Reintentar
@@ -728,7 +664,7 @@ export default function App() {
 
         {/* MODULE 2: BUSCADOR INTEGRAL */}
         {activeModule === 'buscador' && (
-          <SearchModule onSelectMatch={openMatch} />
+          <SearchModule current={matches} onSelectMatch={openMatch} />
         )}
 
         {activeModule === 'picks' && <PicksModule store={picks} onOpenMatches={() => handleModuleChange('partidos')} onOpenTracked={openTracked} openError={openError} isInAccount={Boolean(accountStore.account)} />}
@@ -780,6 +716,7 @@ export default function App() {
       />
 
       {openedGame && <NbaGamePage key={openedGame.game.id} game={openedGame.game} date={openedGame.date} onClose={() => setOpenedGame(null)} store={picks} />}
+      <PullToRefresh />
       <AlertToasts onOpen={openTracked} />
       {isAccountOpen && <AccountDialog store={accountStore} onClose={() => setIsAccountOpen(false)} />}
     </div>

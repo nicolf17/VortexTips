@@ -308,7 +308,7 @@ function parseOddsValue(odds: any): number | null {
   return null;
 }
 
-// In-memory cache for scoreboards (15s, or 3 min for other days with nothing in play) and summaries (30s)
+// In-memory cache for scoreboards (12s, or 1 min for other days with nothing in play) and summaries (12s)
 const scoreboardCache = new Map<string, { data: RawEspnMatch[]; timestamp: number }>();
 const summaryCache = new Map<string, { data: any; timestamp: number }>();
 
@@ -320,7 +320,7 @@ export async function fetchRawSummary(leagueSlug: string, eventId: string): Prom
 export async function fetchExactMatchStats(leagueSlug: string, eventId: string) {
   const cacheKey = `${leagueSlug}_${eventId}`;
   const cached = summaryCache.get(cacheKey);
-  if (cached && Date.now() - cached.timestamp < 30000) {
+  if (cached && Date.now() - cached.timestamp < 12000) {
     return cached.data;
   }
 
@@ -601,15 +601,27 @@ function parseScoreboard(league: League, data: any): RawEspnMatch[] {
 const FULL_LOAD_MS = 10 * 60 * 1000;
 const activeLeagues = new Map<string, { slugs: Set<string>; timestamp: number }>();
 
-// Fetch real matches across all top leagues
-export async function fetchRealMatches(dateStr?: string): Promise<RawEspnMatch[]> {
+const loadingDays = new Map<string, Promise<RawEspnMatch[]>>();
+
+/** Matches of a day. The list, its markets and its trends ask at the same time: they share one load. */
+export function fetchRealMatches(dateStr?: string): Promise<RawEspnMatch[]> {
+  const key = dateStr || '';
+  let loading = loadingDays.get(key);
+  if (!loading) {
+    loading = loadMatchesOfDay(dateStr).finally(() => loadingDays.delete(key));
+    loadingDays.set(key, loading);
+  }
+  return loading;
+}
+
+async function loadMatchesOfDay(dateStr?: string): Promise<RawEspnMatch[]> {
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Bogota' });
   const targetDate = dateStr || today;
   const cacheKey = `matches_${targetDate}`;
 
   const cached = scoreboardCache.get(cacheKey);
   const isQuietDay = targetDate !== today && !cached?.data.some((m) => m.status === 'LIVE');
-  if (cached && Date.now() - cached.timestamp < (isQuietDay ? 180000 : 15000)) {
+  if (cached && Date.now() - cached.timestamp < (isQuietDay ? 60000 : 12000)) {
     return cached.data;
   }
 
@@ -640,26 +652,6 @@ export async function fetchRealMatches(dateStr?: string): Promise<RawEspnMatch[]
   if (!isPartial) {
     activeLeagues.set(targetDate, { slugs: new Set(strictFiltered.map((m) => m.leagueSlug)), timestamp: Date.now() });
   }
-
-  // Pre-fetch exact boxscores for LIVE matches and the first few finished matches to ensure 100% exact stats
-  const activeOrRecent = strictFiltered.filter((m) => m.status === 'LIVE' || m.status === 'FINISHED').slice(0, 10);
-  await Promise.allSettled(
-    activeOrRecent.map(async (m) => {
-      try {
-        const exact = await fetchExactMatchStats(m.leagueSlug, m.id);
-        if (exact) {
-          m.detailedStats = exact.detailedStats;
-          m.events = exact.events;
-          m.rosters = exact.rosters;
-          m.h2h = exact.h2h;
-          if (exact.referee) m.refereeName = exact.referee;
-          if (exact.venue) m.stadium = exact.venue;
-        }
-      } catch (e) {
-        // Continue with baseline
-      }
-    })
-  );
 
   scoreboardCache.set(cacheKey, { data: strictFiltered, timestamp: Date.now() });
   return strictFiltered;

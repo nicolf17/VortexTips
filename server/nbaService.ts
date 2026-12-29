@@ -12,7 +12,7 @@ import { fetchProps, isCoherent, ofType, teamIdOf } from './marketsService.ts';
 const SITE = 'https://site.api.espn.com/apis/site/v2/sports/basketball/nba';
 const RECENT_GAMES = 15;
 const H2H_GAMES = 6;
-const GAMES_CACHE_MS = 40 * 1000;
+const GAMES_CACHE_MS = 12 * 1000;
 const DETAIL_CACHE_MS = 10 * 60 * 1000;
 const LIST_CACHE_MS = 2 * 3600 * 1000;
 

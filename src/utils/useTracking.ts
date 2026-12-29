@@ -5,6 +5,7 @@ import { fetchLive, requestPushTest } from '../services/api';
 import { Alert, alertsOf, buildTracked, FollowedMatch, FollowedPlayer, isInWindow, startOf, TrackedMatch } from './alerts';
 import { formatColombia12h } from './dateUtils';
 import { canPush, needsHomeScreen, saveTracked, subscribe } from './push';
+import { useRefresh } from './useData';
 import { LIVE_MS } from './useLiveMatch';
 import type { PickMatch } from './usePicks';
 
@@ -83,6 +84,7 @@ export function useTrackingState(picks: SavedPick[], onOpen: (m: TrackedMatch) =
       isLoading.current = false;
     }
   };
+  useRefresh(refresh);
   const ids = tracked.map((m) => m.id).join();
   useEffect(() => {
     refresh();

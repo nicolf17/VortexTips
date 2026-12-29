@@ -1,8 +1,8 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { ChevronRight, RefreshCw } from 'lucide-react';
 import { DayPick, Match, SavedPick } from '../types/football';
 import { NbaDayPick, NbaGame } from '../types/nba';
-import { fetchDayTrends, fetchLiveFootballMatches, fetchNbaDayPicks, fetchNbaGames } from '../services/api';
+import { useDayGames, useDayMatches, useDayTrends, useNbaDayPicks } from '../utils/useDay';
 import { formatColombia12h, getDynamicDaysCarousel, getTodayTabInfo, hasKickedOff } from '../utils/dateUtils';
 import { getLeagueMeta } from '../utils/leagueUtils';
 import { pairColors } from '../utils/teamColors';
@@ -41,26 +41,20 @@ interface SportData<P, G> {
 }
 type Loaded<T> = { state: 'loading' } | { state: 'error'; message: string } | { state: 'ready'; data: T };
 
-/** Loads one sport on its own, so a failure or a wait in one does not hide the other. */
-function useSport<P, G>(
-  dateKey: string, attempt: number,
-  loadGames: (d: string) => Promise<G[]>,
-  loadPicks: (d: string) => Promise<Record<Order, P[]> & { reviewed: number; upcoming: number }>
-): Loaded<SportData<P, G>> {
-  const [result, setResult] = useState<Loaded<SportData<P, G>>>({ state: 'loading' });
-  useEffect(() => {
-    let cancelled = false;
-    setResult({ state: 'loading' });
-    Promise.all([loadGames(dateKey), loadPicks(dateKey)])
-      .then(([games, { value, likely, reviewed, upcoming }]) => {
-        if (!cancelled) setResult({ state: 'ready', data: { games, picks: { value, likely }, reviewed, upcoming } });
-      })
-      .catch((e) => !cancelled && setResult({ state: 'error', message: e instanceof Error ? e.message : 'No se pudieron cargar los datos.' }));
-    return () => {
-      cancelled = true;
-    };
-  }, [dateKey, attempt]);
-  return result;
+interface Source<T> {
+  data: T | null;
+  error: string;
+  reload: () => unknown;
+}
+
+/** One sport on its own, so a failure or a wait in one does not hide the other. */
+function joinSport<P, G>(games: Source<G[]>, picks: Source<Record<Order, P[]> & { reviewed: number; upcoming: number }>): Loaded<SportData<P, G>> {
+  if (games.data && picks.data) {
+    const { value, likely, reviewed, upcoming } = picks.data;
+    return { state: 'ready', data: { games: games.data, picks: { value, likely }, reviewed, upcoming } };
+  }
+  const message = games.error || picks.error;
+  return message ? { state: 'error', message } : { state: 'loading' };
 }
 
 const PickCard: React.FC<{ item: Item; store: PicksStore }> = ({ item, store }) => {
@@ -107,10 +101,11 @@ export const BestOfDayModule: React.FC<{ store: PicksStore; onOpenMatch: (m: Mat
   const [dateKey, setDateKey] = useState<string>(getTodayTabInfo().dateKey);
   const [order, setOrder] = useState<Order>('value');
   const [sport, setSport] = useState<Sport | 'all'>('all');
-  const [attempt, setAttempt] = useState<number>(0);
   const [openGame, setOpenGame] = useState<NbaGame | null>(null);
-  const football = useSport<DayPick, Match>(dateKey, attempt, fetchLiveFootballMatches, fetchDayTrends);
-  const nba = useSport<NbaDayPick, NbaGame>(dateKey, attempt, fetchNbaGames, fetchNbaDayPicks);
+  const [matches, trends, games, nbaPicks] = [useDayMatches(dateKey), useDayTrends(dateKey), useDayGames(dateKey), useNbaDayPicks(dateKey)];
+  const football = useMemo(() => joinSport<DayPick, Match>(matches, trends), [matches.data, matches.error, trends.data, trends.error]);
+  const nba = useMemo(() => joinSport<NbaDayPick, NbaGame>(games, nbaPicks), [games.data, games.error, nbaPicks.data, nbaPicks.error]);
+  const retry = (id: Sport) => (id === 'football' ? [matches, trends] : [games, nbaPicks]).forEach((s) => s.reload());
 
   const items = useMemo<Item[]>(() => {
     const found: Item[] = [];
@@ -202,7 +197,7 @@ export const BestOfDayModule: React.FC<{ store: PicksStore; onOpenMatch: (m: Mat
       {failed.map((f) => (
         <div key={f.id} role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#141f33] px-4 py-3 text-sm text-amber-200">
           <span>No se pudo revisar {NAMES[f.id]}: {f.message}</span>
-          <button type="button" onClick={() => setAttempt(attempt + 1)} className="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold cursor-pointer">Reintentar</button>
+          <button type="button" onClick={() => retry(f.id)} className="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold cursor-pointer">Reintentar</button>
         </div>
       ))}
       {shown.length === 0 && loading.length === 0 && failed.length === 0 && (

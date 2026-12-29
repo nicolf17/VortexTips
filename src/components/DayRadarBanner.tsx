@@ -1,7 +1,7 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { ChevronRight, Flame } from 'lucide-react';
-import { DayPick, DayPicks, Match } from '../types/football';
-import { fetchDayTrends } from '../services/api';
+import { DayPick, Match } from '../types/football';
+import { useDayTrends } from '../utils/useDay';
 import { getLeagueMeta } from '../utils/leagueUtils';
 import { getDynamicDaysCarousel, getTodayTabInfo, formatColombia12h } from '../utils/dateUtils';
 import { pairColors } from '../utils/teamColors';
@@ -36,27 +36,10 @@ const MatchLine: React.FC<{ match: Match }> = ({ match: m }) => {
 /** The best market of the day in full, and the next ones in a line each. All above the minimum estimated chance. */
 export const DayRadarBanner: React.FC<DayRadarBannerProps> = ({ selectedDate, onOpenMatch, matches = [], store }) => {
   const day = getDynamicDaysCarousel().find((d) => d.label === selectedDate) || getTodayTabInfo();
-  const [trends, setTrends] = useState<DayPicks | null>(null);
   const [order, setOrder] = useState<Order>('value');
-  const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
   const hasUpcoming = matches.some((m) => m.dateKey === day.dateKey && m.status === 'SCHEDULED');
-
-  useEffect(() => {
-    if (!hasUpcoming) return;
-    let cancelled = false;
-    setTrends(null);
-    setState('loading');
-    fetchDayTrends(day.dateKey)
-      .then((t) => {
-        if (cancelled) return;
-        setTrends(t);
-        setState('ready');
-      })
-      .catch(() => !cancelled && setState('error'));
-    return () => {
-      cancelled = true;
-    };
-  }, [day.dateKey, hasUpcoming]);
+  const { data: trends, error } = useDayTrends(hasUpcoming ? day.dateKey : null);
+  const state = trends ? 'ready' : error ? 'error' : 'loading';
 
   const picks = useMemo<Pick[]>(
     () =>

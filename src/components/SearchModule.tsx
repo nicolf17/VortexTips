@@ -1,13 +1,16 @@
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useState, useMemo } from 'react';
 import { Search, X, ChevronRight } from 'lucide-react';
 import { Match } from '../types/football';
 import { getLeagueMeta } from '../utils/leagueUtils';
 import { formatColombia12h, getDynamicDaysCarousel } from '../utils/dateUtils';
 import { fetchMatchesOfDays } from '../services/api';
+import { useData } from '../utils/useData';
 import { CountryFlag } from './CountryFlag';
 import { formatOdd } from '../utils/format';
 
 interface SearchModuleProps {
+  /** The list of the day, which is refreshed more often than the search. */
+  current: Match[];
   onSelectMatch?: (match: Match) => void;
 }
 
@@ -16,28 +19,19 @@ const MAX_RESULTS = 60;
 // "atletico" also finds "Atlético"
 const normalize = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
-export const SearchModule: React.FC<SearchModuleProps> = ({ onSelectMatch }) => {
+export const SearchModule: React.FC<SearchModuleProps> = ({ current, onSelectMatch }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [days] = useState(getDynamicDaysCarousel);
-  const [found, setFound] = useState<{ matches: Match[]; failedLeagues: string[] } | null>(null);
-  const [hasFailed, setHasFailed] = useState<boolean>(false);
+  const { data: found, error } = useData(`days_${days.map((d) => d.dateKey).join()}`, () =>
+    fetchMatchesOfDays(days.map((d) => d.dateKey)).then((data) => ({ data, at: Date.now() })), { everyMs: () => 10 * 60 * 1000, isMemoryOnly: true });
 
-  useEffect(() => {
-    let cancelled = false;
-    fetchMatchesOfDays(days.map((d) => d.dateKey))
-      .then((r) => !cancelled && setFound(r))
-      .catch(() => !cancelled && setHasFailed(true));
-    return () => {
-      cancelled = true;
-    };
-  }, [days]);
-
+  const hasFailed = !found && Boolean(error);
   const isLoading = !found && !hasFailed;
   const failedLeagues = found?.failedLeagues || [];
   // Today and the coming days first, yesterday last
   const matches = useMemo(
-    () => [...days.slice(1), days[0]].flatMap((d) => (found?.matches || []).filter((m) => m.dateKey === d.dateKey)),
-    [days, found]
+    () => [...days.slice(1), days[0]].flatMap((d) => (found?.matches || []).filter((m) => m.dateKey === d.dateKey)).map((m) => current.find((c) => c.id === m.id) || m),
+    [days, found, current]
   );
 
   const results = useMemo(() => {

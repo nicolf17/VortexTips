@@ -1,8 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Match } from '../types/football';
 import { fetchMatchSummary, refereeFromName } from '../services/api';
-
-export const LIVE_REFRESH_MS = 45000;
+import { IN_PLAY_MS, useRefresh } from './useData';
 
 /** Completes a match with the detail ESPN publishes, and keeps it fresh while it is being played. */
 export function useMatchSummary(match: Match) {
@@ -10,6 +9,8 @@ export function useMatchSummary(match: Match) {
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [hasFailed, setHasFailed] = useState<boolean>(false);
   const isLive = match.status === 'LIVE';
+  const reload = useRef<() => unknown>(() => undefined);
+  useRefresh(() => reload.current());
 
   useEffect(() => {
     let cancelled = false;
@@ -20,9 +21,10 @@ export function useMatchSummary(match: Match) {
       setHasFailed(!result);
       setIsLoading(false);
     };
+    reload.current = load;
     load();
     const timer = isLive
-      ? setInterval(() => document.visibilityState === 'visible' && load(), LIVE_REFRESH_MS)
+      ? setInterval(() => document.visibilityState === 'visible' && load(), IN_PLAY_MS)
       : undefined;
     return () => {
       cancelled = true;

@@ -5,6 +5,7 @@ import { fetchMatchRecord, fetchNbaRecord } from '../services/api';
 import { hasKickedOff } from './dateUtils';
 import { nbaLabel, settleNba } from './nba';
 import { pickLabel, settlePick } from './trends';
+import { useRefresh } from './useData';
 
 const STORAGE_KEY = 'vortextips_picks';
 const CHECK_MS = 5 * 60 * 1000;
@@ -103,6 +104,7 @@ export function usePicks() {
     const timer = setInterval(() => document.visibilityState === 'visible' && settle(), CHECK_MS);
     return () => clearInterval(timer);
   }, [settle]);
+  useRefresh(settle);
 
   const add = ({ match, ...pick }: NewPick) =>
     setPicks((prev) => [

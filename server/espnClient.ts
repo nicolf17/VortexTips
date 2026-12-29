@@ -70,7 +70,7 @@ async function run(group: Group) {
 }
 
 const fresh = new Map<string, { data: Promise<any | null>; timestamp: number }>();
-const FRESH_MS = 20 * 1000;
+const FRESH_MS = 12 * 1000;
 
 /** The same answer for everybody who asks within a few seconds: the page, the live players and the alerts share it. */
 export function espnFresh(url: string): Promise<any | null> {

@@ -43,6 +43,33 @@ import type { AiPick, DayPicks, MatchPicksResponse, MatchTrends, TrendCandidate 
 
 app.use(accountRoutes);
 
+// Vercel's CDN keeps one copy of these answers for everybody, [seconds it is current, seconds it may still be shown
+// while a new one is loaded]. Without it, every new function instance would start from nothing.
+const SHARED: Record<string, [number, number]> = {
+  '/api/football/real-matches': [10, 600],
+  '/api/nba/games': [10, 600],
+  '/api/football/day-markets': [300, 1800],
+  '/api/football/day-trends': [600, 1800],
+  '/api/nba/day-picks': [600, 1800],
+  '/api/football/matches-of-days': [120, 1800],
+};
+app.use((req: Request, res: Response, next) => {
+  const shared = SHARED[req.path];
+  // "cdn" repeats the path in the query, so that two addresses rewritten to the same function never share a copy
+  if (!shared || req.method !== 'GET' || req.query.cdn !== req.path.split('/').pop()) return next();
+  const send = res.json.bind(res);
+  res.json = (body: any) => {
+    const [current, old] = shared;
+    if (res.statusCode === 200 && !body?.failedLeagues?.length) {
+      // "t" asks for current data: no old copy
+      res.set('Vercel-CDN-Cache-Control', `max-age=${current}${req.query.t ? '' : `, stale-while-revalidate=${old}`}`);
+      res.set('Cache-Control', 'public, max-age=0, must-revalidate'); // browsers never show their own old copy
+    }
+    return send(body);
+  };
+  next();
+});
+
 // Health check
 app.get('/api/health', (_req: Request, res: Response) => {
   res.json({ status: 'ok', hasAiKey: Boolean(apiKey) });
@@ -290,7 +317,7 @@ app.get('/api/nba/games', async (req: Request, res: Response) => {
   const date = String(req.query.date || '');
   if (!isDate(date)) return res.status(400).json({ error: 'Invalid date' });
   try {
-    res.json({ games: await fetchNbaGames(date) });
+    res.json({ games: await fetchNbaGames(date), timestamp: new Date().toISOString() });
   } catch (err) {
     console.error('Error fetching NBA games:', err);
     sendFailure(res, err);

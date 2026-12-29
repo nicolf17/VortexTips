@@ -1,14 +1,17 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { LiveMatch } from '../types/live';
 import { fetchLive } from '../services/api';
 import { LINEUP_WINDOW_MS } from './alerts';
+import { IN_PLAY_MS, useRefresh } from './useData';
 
-export const LIVE_MS = 30 * 1000;
+export const LIVE_MS = IN_PLAY_MS;
 
-/** The match on screen with its players: every 30 seconds while it is played or about to start. */
+/** The match on screen with its players: every 20 seconds while it is played or about to start. */
 export function useLiveMatch(id: string, leagueSlug: string | undefined) {
   const [live, setLive] = useState<LiveMatch | null>(null);
   const [hasFailed, setHasFailed] = useState<boolean>(false);
+  const reload = useRef<() => unknown>(() => undefined);
+  useRefresh(() => reload.current());
 
   useEffect(() => {
     if (!leagueSlug) {
@@ -28,6 +31,7 @@ export function useLiveMatch(id: string, leagueSlug: string | undefined) {
           console.error('Live match not loaded:', e);
           if (!cancelled) setHasFailed(true);
         });
+    reload.current = load;
     load();
     const timer = setInterval(() => {
       if (document.visibilityState !== 'visible') return;

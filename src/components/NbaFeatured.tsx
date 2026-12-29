@@ -1,7 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { ChevronRight, Flame } from 'lucide-react';
-import { NbaDayPick, NbaDayPicks, NbaGame } from '../types/nba';
-import { fetchNbaDayPicks } from '../services/api';
+import { NbaDayPick, NbaGame } from '../types/nba';
+import { useNbaDayPicks } from '../utils/useDay';
 import { pairColors } from '../utils/teamColors';
 import { nbaPickMatch, PicksStore } from '../utils/usePicks';
 import { CandidateFacts } from './AiPicks';
@@ -17,22 +17,9 @@ const gameText = (g: NbaGame) => `${g.away.name} en casa de ${g.home.name} • $
 export const NbaFeatured: React.FC<{ date: string; games: NbaGame[]; onOpen: (id: string) => void; store: PicksStore }> = ({
   date, games, onOpen, store,
 }) => {
-  const [data, setData] = useState<NbaDayPicks | null>(null);
-  const [error, setError] = useState<string>('');
   const [order, setOrder] = useState<Order>('value');
   const canReview = games.some((g) => g.status === 'SCHEDULED' && g.odds.total);
-
-  useEffect(() => {
-    if (!canReview) return;
-    let cancelled = false;
-    setError('');
-    fetchNbaDayPicks(date)
-      .then((d) => !cancelled && setData(d))
-      .catch((e) => !cancelled && setError(e.message));
-    return () => {
-      cancelled = true;
-    };
-  }, [date, canReview]);
+  const { data, error } = useNbaDayPicks(canReview ? date : null);
 
   if (!canReview) return null;
   // A game that has already started is no longer a pick
@@ -45,7 +32,7 @@ export const NbaFeatured: React.FC<{ date: string; games: NbaGame[]; onOpen: (id
     return (
       <p role="status" className="flex items-center gap-2 rounded-2xl bg-[#141f33] px-4 py-3.5 text-sm text-slate-300">
         <Flame className={`w-4 h-4 text-sky-400 shrink-0 ${!data && !error ? 'animate-pulse' : ''}`} />
-        {error || (data ? 'Ningún mercado revisado de este día supera el 60% estimado con valor a favor.' : 'Buscando la mejor opción del día. La primera vez puede tardar un minuto; ya puedes abrir los partidos.')}
+        {(!data && error) || (data ? 'Ningún mercado revisado de este día supera el 60% estimado con valor a favor.' : 'Buscando la mejor opción del día. La primera vez puede tardar un minuto; ya puedes abrir los partidos.')}
       </p>
     );
   }

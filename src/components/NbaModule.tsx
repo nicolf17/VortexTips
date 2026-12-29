@@ -1,12 +1,12 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useState } from 'react';
 import { ChevronRight, RefreshCw } from 'lucide-react';
 import { NbaGame, NbaTeam } from '../types/nba';
-import { fetchNbaGames } from '../services/api';
 import { getDynamicDaysCarousel, getTodayTabInfo } from '../utils/dateUtils';
 import { formatOdd, NOT_AVAILABLE } from '../utils/format';
 import { signed } from '../utils/nba';
-import { LIVE_REFRESH_MS } from '../utils/useMatchSummary';
+import { useDayGames } from '../utils/useDay';
 import { PicksStore } from '../utils/usePicks';
+import { DataAge } from './DataAge';
 import { NbaFeatured } from './NbaFeatured';
 import { NbaGamePage } from './NbaGamePage';
 import { ColorBand, LiveScore } from './Visuals';
@@ -64,36 +64,8 @@ const GameCard: React.FC<{ game: NbaGame; onOpen: () => void }> = ({ game, onOpe
 export const NbaModule: React.FC<{ store: PicksStore }> = ({ store }) => {
   const days = getDynamicDaysCarousel();
   const [dateKey, setDateKey] = useState<string>(getTodayTabInfo().dateKey);
-  const [games, setGames] = useState<NbaGame[] | null>(null);
-  const [error, setError] = useState<string>('');
+  const { data: games, at, isLoading, error, reload } = useDayGames(dateKey);
   const [openId, setOpenId] = useState<string | null>(null);
-  const [attempt, setAttempt] = useState<number>(0);
-  const gamesRef = useRef<NbaGame[] | null>(null);
-  gamesRef.current = games;
-
-  useEffect(() => {
-    let cancelled = false;
-    setGames(null);
-    setError('');
-    const load = (isQuiet: boolean) =>
-      fetchNbaGames(dateKey)
-        .then((g) => {
-          if (cancelled) return;
-          setGames(g);
-          setError('');
-        })
-        .catch((e) => !cancelled && !isQuiet && setError(e.message));
-    load(false);
-    // Only while something is being played
-    const timer = setInterval(() => {
-      const isInPlay = gamesRef.current?.some((g) => g.status === 'LIVE' || (g.status === 'SCHEDULED' && Date.parse(g.startsAt) <= Date.now()));
-      if (document.visibilityState === 'visible' && isInPlay) load(true);
-    }, LIVE_REFRESH_MS);
-    return () => {
-      cancelled = true;
-      clearInterval(timer);
-    };
-  }, [dateKey, attempt]);
 
   const opened = games?.find((g) => g.id === openId);
   const provider = games?.find((g) => g.odds.provider)?.odds.provider;
@@ -122,10 +94,10 @@ export const NbaModule: React.FC<{ store: PicksStore }> = ({ store }) => {
         ))}
       </div>
 
-      {error ? (
+      {error && !games ? (
         <div role="alert" className="p-8 rounded-2xl bg-[#111D30] border border-amber-600/50 text-center space-y-3 text-sm text-slate-200">
           <p>{error}</p>
-          <button type="button" onClick={() => setAttempt(attempt + 1)} className="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs cursor-pointer">
+          <button type="button" onClick={() => reload()} className="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs cursor-pointer">
             Reintentar
           </button>
         </div>
@@ -137,6 +109,7 @@ export const NbaModule: React.FC<{ store: PicksStore }> = ({ store }) => {
         <p className="p-8 rounded-2xl bg-[#111D30] border border-slate-750 text-center text-sm text-slate-300">No hay partidos de la NBA este día.</p>
       ) : (
         <>
+          <DataAge at={at} isLoading={isLoading} error={error} />
           <NbaFeatured key={dateKey} date={dateKey} games={games} onOpen={setOpenId} store={store} />
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             {games.map((g) => <GameCard key={g.id} game={g} onOpen={() => setOpenId(g.id)} />)}

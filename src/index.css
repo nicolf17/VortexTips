@@ -16,6 +16,8 @@
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
+    /* Pulling down refreshes the data (PullToRefresh), not the whole page */
+    overscroll-behavior-y: contain;
   }
 
   html, body, #root {
