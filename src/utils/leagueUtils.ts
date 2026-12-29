@@ -196,7 +196,6 @@ export const KNOWN_LEAGUES: Record<string, LeagueMeta> = {
   KSA: { code: 'KSA', name: 'Liga Profesional Saudí', shortName: 'Saudi Pro', icon: '🇸🇦', country: 'Arabia Saudita', isInternational: false },
   JPN: { code: 'JPN', name: 'J1 League de Japón', shortName: 'J1 League', icon: '🇯🇵', country: 'Japón', isInternational: false },
   KOR: { code: 'KOR', name: 'K League 1 de Corea', shortName: 'K League', icon: '🇰🇷', country: 'Corea del Sur', isInternational: false },
-  AUS: { code: 'AUS', name: 'A-League de Australia', shortName: 'A-League', icon: '🇦🇺', country: 'Australia', isInternational: false },
   EGY: { code: 'EGY', name: 'Premier League de Egipto', shortName: 'Egipto', icon: '🇪🇬', country: 'Egipto', isInternational: false },
 };
 
@@ -284,7 +283,6 @@ export function getLeagueMeta(leagueName?: string, leagueCode?: string): LeagueM
   if (name.includes('saudi') || name.includes('saudí')) return KNOWN_LEAGUES.KSA;
   if (name.includes('japan') || name.includes('j1 league')) return KNOWN_LEAGUES.JPN;
   if (name.includes('korea') || name.includes('k league')) return KNOWN_LEAGUES.KOR;
-  if (name.includes('australia') || name.includes('a-league')) return KNOWN_LEAGUES.AUS;
   if (name.includes('egypt') || name.includes('egipto')) return KNOWN_LEAGUES.EGY;
 
   // Fallback

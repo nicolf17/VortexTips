@@ -278,7 +278,6 @@ export const LEAGUES_CONFIG = [
   { slug: 'ksa.1', espnId: '21231', code: 'KSA', name: 'Liga Profesional Saudí', icon: '🇸🇦' },
   { slug: 'jpn.1', espnId: '750', code: 'JPN', name: 'J1 League de Japón', icon: '🇯🇵' },
   { slug: 'kor.1', espnId: null, code: 'KOR', name: 'K League 1 de Corea', icon: '🇰🇷' },
-  { slug: 'aus.1', espnId: '3906', code: 'AUS', name: 'A-League de Australia', icon: '🇦🇺' },
   { slug: 'egy.1', espnId: null, code: 'EGY', name: 'Premier League de Egipto', icon: '🇪🇬' },
 ];
 
