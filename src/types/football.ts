@@ -564,8 +564,18 @@ export interface TrendCandidate {
   score: number | null;
 }
 
+/** The case for a pick, in sentences counted from published data. */
+export interface PickArgument {
+  intro: string;
+  /** Newest first. isHit is null when the figure equals the line. */
+  latest: { title: string; games: { rival: string; value: string; isHit: boolean | null }[] }[];
+  reasons: string[];
+  against: string[];
+  closing: string;
+}
+
 /** A market of the day with its estimated chance (0 to 1) and expected profit per unit staked. */
-export type DayPick = TrendCandidate & { matchId: string; estimate: number; ev: number };
+export type DayPick = TrendCandidate & { matchId: string; estimate: number; ev: number; argument?: PickArgument };
 
 export interface DayPicks {
   /** One per match, best expected value first. */

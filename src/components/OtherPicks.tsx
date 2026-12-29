@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
 import { ChevronRight } from 'lucide-react';
-import { SavedPick } from '../types/football';
+import { PickArgument, SavedPick } from '../types/football';
 import { PickMatch, PicksStore } from '../utils/usePicks';
 import { CandidateFacts } from './AiPicks';
 import { Estimate } from './FeaturedParts';
+import { PickCase } from './PickCase';
 import { SavePick } from './SavePick';
 
 export interface OtherPick {
@@ -12,7 +13,7 @@ export interface OtherPick {
   label: string;
   match: PickMatch;
   selection: SavedPick['selection'];
-  pick: { hits: number; games: number; odd: number | null; estimate: number; ev: number };
+  pick: { hits: number; games: number; odd: number | null; estimate: number; ev: number; argument?: PickArgument };
   onOpen: () => void;
 }
 
@@ -32,6 +33,12 @@ export const OtherPicks: React.FC<{ items: OtherPick[]; store: PicksStore }> = (
               <p className="mt-1 text-sm font-bold text-white">{o.label}</p>
               <CandidateFacts candidate={o.pick} />
               <Estimate pick={o.pick} />
+              {o.pick.argument && (
+                <details className="mt-1.5">
+                  <summary className="text-xs font-bold text-sky-300 cursor-pointer">Ver argumento</summary>
+                  <PickCase argument={o.pick.argument} />
+                </details>
+              )}
             </div>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <SavePick match={o.match} selection={o.selection} tally={o.pick} odd={o.pick.odd} source="manual" store={store} />

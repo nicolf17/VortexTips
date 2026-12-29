@@ -7,6 +7,7 @@ import { nbaPickMatch, PicksStore } from '../utils/usePicks';
 import { CandidateFacts } from './AiPicks';
 import { chartOf, Estimate, Order, ORDERS, OrderSwitch } from './FeaturedParts';
 import { OtherPicks } from './OtherPicks';
+import { PickCase } from './PickCase';
 import { SavePick } from './SavePick';
 import { ColorBand, MiniBars, PlayerPhoto, TeamCrest } from './Visuals';
 
@@ -72,7 +73,7 @@ export const NbaFeatured: React.FC<{ date: string; games: NbaGame[]; onOpen: (id
               <p className="mt-4 mb-1.5 text-xl sm:text-2xl font-extrabold text-white leading-tight">{pick.label}</p>
               <CandidateFacts candidate={pick} />
               <Estimate pick={pick} />
-              {pick.risk && <p className="text-xs text-amber-200 mt-1">En contra: {pick.risk}</p>}
+              <PickCase argument={pick.argument} risk={pick.risk} />
             </div>
             <div className="flex gap-5 min-w-0">
               {pick.parts.map((p) => <MiniBars key={`${pick.id}${p.label}`} label={p.label} values={p.values} {...chart} className="h-24 lg:h-64" />)}

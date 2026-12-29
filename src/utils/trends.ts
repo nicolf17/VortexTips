@@ -4,6 +4,8 @@ import type {
   TeamCounts, TrendCandidate, TrendOdds, TrendScope,
 } from '../types/football';
 
+import { footballArgument } from './argument';
+
 export const TEAM_METRICS: { id: TeamMetric; label: string }[] = [
   { id: 'goals', label: 'Goles' },
   { id: 'shots', label: 'Remates' },
@@ -23,7 +25,7 @@ export const PLAYER_METRICS: { id: PlayerMetric; label: string }[] = [
   { id: 'foulsSuffered', label: 'Faltas recibidas' },
 ];
 
-const NOUN: Record<TeamMetric | PlayerMetric, string> = {
+export const NOUN: Record<TeamMetric | PlayerMetric, string> = {
   goals: 'goles', shots: 'remates', shotsOnTarget: 'remates a puerta', corners: 'córners', cards: 'amarillas',
   fouls: 'faltas', assists: 'asistencias', foulsSuffered: 'faltas recibidas',
 };
@@ -258,7 +260,8 @@ export const MIN_ESTIMATE = 0.6;
 
 /** Best market of a match by expected value and by chance, among the likely ones with a positive expected value. */
 export function bestOfMatch(
-  matchId: string, trends: MatchTrends, odds: Pick<MatchOdds, 'totalLine' | 'totalOver' | 'totalUnder'>, homeName: string, awayName: string
+  matchId: string, trends: MatchTrends, odds: Pick<MatchOdds, 'totalLine' | 'totalOver' | 'totalUnder'>, homeName: string, awayName: string,
+  awayId: string
 ): { value: DayPick; likely: DayPick } | null {
   const picks = buildCandidates(trends, odds, homeName, awayName, true).flatMap((c): DayPick[] => {
     // Both teams need a record of their own: a full one must not hide an empty one
@@ -268,6 +271,9 @@ export function bestOfMatch(
     return estimate > MIN_ESTIMATE && ev > 0 ? [{ ...c, matchId, estimate, ev }] : [];
   });
   if (picks.length === 0) return null;
-  const top = (key: 'ev' | 'estimate') => picks.reduce((a, b) => (b[key] > a[key] ? b : a));
+  const top = (key: 'ev' | 'estimate'): DayPick => {
+    const best = picks.reduce((a, b) => (b[key] > a[key] ? b : a));
+    return { ...best, argument: footballArgument(trends, best, homeName, awayName, awayId) };
+  };
   return { value: top('ev'), likely: top('estimate') };
 }

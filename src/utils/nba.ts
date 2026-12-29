@@ -4,6 +4,7 @@ import type {
   Verdict, VerdictOption,
 } from '../types/nba';
 import type { PickStatus } from '../types/football';
+import { nbaArgument } from './argument';
 import { average, estimateChance, isWorthShowing, MAX_ODD, MIN_ESTIMATE, MIN_ODD, neededPercent, percent, pooledValues, recent, scoreOf, sum, tally, type PickValue } from './trends';
 
 export const NBA_TEAM_METRICS: { id: NbaMetric; label: string }[] = [
@@ -108,7 +109,7 @@ export function winnerOdds(odds: NbaGame['odds']): { home: number; away: number 
 }
 
 const dayOf = (iso: string) => new Date(iso).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
-const playedDayBefore = (games: NbaHistoryGame[], startsAt: string) => {
+export const playedDayBefore = (games: NbaHistoryGame[], startsAt: string) => {
   const last = games.find((g) => !g.h2hOnly);
   return Boolean(last) && (Date.parse(dayOf(startsAt)) - Date.parse(dayOf(last!.date))) / 86400000 === 1;
 };
@@ -325,12 +326,12 @@ const MIN_DAY_GAMES = 8;
  * Winner and handicap are left out: past results do not tell how strong the rivals were, and that would invent value.
  */
 export function bestOfGame(data: NbaGameData): { value: NbaDayPick; likely: NbaDayPick } | null {
-  const picks: NbaDayPick[] = [];
+  const picks: (NbaDayPick & { otherOdd: number | null })[] = [];
   const add = (c: Omit<NbaDayPick, 'estimate' | 'ev' | 'gameId'>, otherOdd: number | null) => {
     if (c.games < MIN_DAY_GAMES || !c.odd) return;
     const estimate = estimateChance(c, c.odd, otherOdd);
     const ev = estimate * c.odd - 1;
-    if (estimate > MIN_ESTIMATE && ev > 0) picks.push({ ...c, gameId: data.game.id, estimate, ev });
+    if (estimate > MIN_ESTIMATE && ev > 0) picks.push({ ...c, gameId: data.game.id, estimate, ev, otherOdd });
   };
   for (const { playerId, playerName, values, isDoubtful, otherOdd, score, average: avg, ...c } of allProps(data)) {
     if (!isDoubtful) add({ ...c, parts: [{ label: playerName, values }] }, otherOdd);
@@ -344,6 +345,9 @@ export function bestOfGame(data: NbaGameData): { value: NbaDayPick; likely: NbaD
     total.options.forEach((o, i) => add({ ...o, team: '', reason: total.facts[0]?.text || '', risk: '', parts }, total.options[1 - i].odd));
   }
   if (picks.length === 0) return null;
-  const top = (key: 'ev' | 'estimate') => picks.reduce((a, b) => (b[key] > a[key] ? b : a));
+  const top = (key: 'ev' | 'estimate'): NbaDayPick => {
+    const { otherOdd, ...best } = picks.reduce((a, b) => (b[key] > a[key] ? b : a));
+    return { ...best, argument: nbaArgument(data, best, otherOdd) };
+  };
   return { value: top('ev'), likely: top('estimate') };
 }

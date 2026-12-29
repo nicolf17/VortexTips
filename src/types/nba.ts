@@ -1,4 +1,4 @@
-import type { TrendCandidate } from './football';
+import type { PickArgument, TrendCandidate } from './football';
 
 export type NbaBase = 'points' | 'rebounds' | 'assists' | 'threes' | 'steals' | 'blocks' | 'turnovers';
 /** Combined markets: points + rebounds + assists, and so on. */
@@ -135,6 +135,7 @@ export type NbaDayPick = Omit<NbaCandidate, 'score' | 'average'> & {
   /** Expected profit per unit staked: 0.08 is +8%. */
   ev: number;
   parts: { label: string; values: number[] }[];
+  argument?: PickArgument;
 };
 
 export interface NbaDayPicks {

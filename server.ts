@@ -252,7 +252,7 @@ async function loadDayTrends(date: string): Promise<DayPicks> {
         try {
           const trends = await loadTrends(m.leagueSlug, m.id, m.homeTeam.id, m.awayTeam.id, true, 'background');
           reviewed++;
-          const best = bestOfMatch(m.id, trends, m.odds, m.homeTeam.name, m.awayTeam.name);
+          const best = bestOfMatch(m.id, trends, m.odds, m.homeTeam.name, m.awayTeam.name, m.awayTeam.id);
           if (best) found.push(best);
         } catch (err) {
           console.error(`Trends for ${m.id} not loaded:`, String(err));

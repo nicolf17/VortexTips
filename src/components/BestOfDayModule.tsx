@@ -10,6 +10,7 @@ import { nbaPickMatch, PickMatch, PicksStore } from '../utils/usePicks';
 import { CandidateFacts } from './AiPicks';
 import { chartOf, Estimate, Order, OrderSwitch } from './FeaturedParts';
 import { NbaGamePage } from './NbaGamePage';
+import { PickCase } from './PickCase';
 import { SavePick } from './SavePick';
 import { ColorBand, MiniBars, PlayerPhoto, TeamCrest } from './Visuals';
 
@@ -28,7 +29,7 @@ interface Item {
   teams: string;
   match: PickMatch;
   selection: SavedPick['selection'];
-  pick: Pick<DayPick, 'label' | 'hits' | 'games' | 'odd' | 'estimate' | 'ev'> & { parts: { label: string; values?: number[] }[]; risk?: string };
+  pick: Pick<DayPick, 'label' | 'hits' | 'games' | 'odd' | 'estimate' | 'ev' | 'argument'> & { parts: { label: string; values?: number[] }[]; risk?: string };
   sides: { name: string; logo: string; color: string }[];
   onOpen: () => void;
 }
@@ -79,7 +80,7 @@ const PickCard: React.FC<{ item: Item; store: PicksStore }> = ({ item, store }) 
           <h3 className="text-lg font-extrabold text-white leading-tight mb-1">{pick.label}</h3>
           <CandidateFacts candidate={pick} />
           <Estimate pick={pick} />
-          {pick.risk && <p className="text-xs text-amber-200 mt-1">En contra: {pick.risk}</p>}
+          <PickCase argument={pick.argument} risk={pick.risk} />
         </div>
         <div className="flex gap-5">
           {pick.parts.filter((p) => p.values?.length).map((p) => <MiniBars key={p.label} label={p.label} values={p.values!} {...chart} />)}

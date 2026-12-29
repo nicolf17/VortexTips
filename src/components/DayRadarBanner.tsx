@@ -10,6 +10,7 @@ import { CandidateFacts } from './AiPicks';
 import { CountryFlag } from './CountryFlag';
 import { chartOf, Estimate, Order, ORDERS, OrderSwitch } from './FeaturedParts';
 import { OtherPicks } from './OtherPicks';
+import { PickCase } from './PickCase';
 import { SavePick } from './SavePick';
 import { ColorBand, MiniBars, TeamCrest } from './Visuals';
 
@@ -90,6 +91,7 @@ export const DayRadarBanner: React.FC<DayRadarBannerProps> = ({ selectedDate, on
               <span className="block mt-4 mb-1 text-xl sm:text-2xl font-extrabold text-white leading-tight">{best.label}</span>
               <CandidateFacts candidate={best} />
               <Estimate pick={best} />
+              <PickCase argument={best.argument} />
             </div>
             <div className="flex gap-5 min-w-0">
               {best.parts.filter((p) => p.values?.length).map((p) => <MiniBars key={`${best.label}${p.label}`} label={p.label} values={p.values!} {...chart} className="h-24 lg:h-64" />)}
