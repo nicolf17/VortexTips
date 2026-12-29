@@ -174,7 +174,7 @@ export const KNOWN_LEAGUES: Record<string, LeagueMeta> = {
   },
   INT: { code: 'INT', name: 'Amistosos Internacionales', shortName: 'Amistosos', icon: '⚽', country: 'Selecciones', isInternational: true },
   UNL: { code: 'UNL', name: 'Liga de Naciones de la UEFA', shortName: 'Nations League', icon: '🇪🇺', country: 'Europa', isInternational: true },
-  WCQ: { code: 'WCQ', name: 'Eliminatorias Copa del Mundo', shortName: 'Eliminatorias', icon: '🏆', country: 'FIFA', isInternational: true },
+  WC: { code: 'WC', name: 'Copa del Mundo', shortName: 'Copa del Mundo', icon: '🏆', country: 'FIFA', isInternational: true },
   COP: { code: 'COP', name: 'Copa América', shortName: 'Copa América', icon: '🌎', country: 'Sudamérica', isInternational: true },
   CNL: { code: 'CNL', name: 'Liga de Naciones de la CONCACAF', shortName: 'CONCACAF NL', icon: '🌎', country: 'Norteamérica', isInternational: true },
   AFCON: { code: 'AFCON', name: 'Copa Africana de Naciones', shortName: 'AFCON', icon: '🌍', country: 'África', isInternational: true },
@@ -186,7 +186,6 @@ export const KNOWN_LEAGUES: Record<string, LeagueMeta> = {
   DEN: { code: 'DEN', name: 'Superliga de Dinamarca', shortName: 'Dinamarca', icon: '🇩🇰', country: 'Dinamarca', isInternational: false },
   NOR: { code: 'NOR', name: 'Eliteserien de Noruega', shortName: 'Noruega', icon: '🇳🇴', country: 'Noruega', isInternational: false },
   SWE: { code: 'SWE', name: 'Allsvenskan de Suecia', shortName: 'Suecia', icon: '🇸🇪', country: 'Suecia', isInternational: false },
-  POL: { code: 'POL', name: 'Ekstraklasa de Polonia', shortName: 'Polonia', icon: '🇵🇱', country: 'Polonia', isInternational: false },
   URU: { code: 'URU', name: 'Primera División de Uruguay', shortName: 'Uruguay', icon: '🇺🇾', country: 'Uruguay', isInternational: false },
   CHI: { code: 'CHI', name: 'Primera División de Chile', shortName: 'Chile', icon: '🇨🇱', country: 'Chile', isInternational: false },
   ECU: { code: 'ECU', name: 'LigaPro de Ecuador', shortName: 'Ecuador', icon: '🇪🇨', country: 'Ecuador', isInternational: false },
@@ -195,8 +194,6 @@ export const KNOWN_LEAGUES: Record<string, LeagueMeta> = {
   REC: { code: 'REC', name: 'Recopa Sudamericana', shortName: 'Recopa', icon: '🛡️', country: 'Sudamérica', isInternational: true },
   KSA: { code: 'KSA', name: 'Liga Profesional Saudí', shortName: 'Saudi Pro', icon: '🇸🇦', country: 'Arabia Saudita', isInternational: false },
   JPN: { code: 'JPN', name: 'J1 League de Japón', shortName: 'J1 League', icon: '🇯🇵', country: 'Japón', isInternational: false },
-  KOR: { code: 'KOR', name: 'K League 1 de Corea', shortName: 'K League', icon: '🇰🇷', country: 'Corea del Sur', isInternational: false },
-  EGY: { code: 'EGY', name: 'Premier League de Egipto', shortName: 'Egipto', icon: '🇪🇬', country: 'Egipto', isInternational: false },
 };
 
 /**
@@ -257,7 +254,7 @@ export function getLeagueMeta(leagueName?: string, leagueCode?: string): LeagueM
   }
   if (name.includes('nations league')) return KNOWN_LEAGUES.UNL;
   if (name.includes('friendly') || name.includes('amistoso')) return KNOWN_LEAGUES.INT;
-  if (name.includes('world cup') || name.includes('qualifier') || name.includes('eliminar')) return KNOWN_LEAGUES.WCQ;
+  if (name.includes('world cup') || name.includes('copa del mundo')) return KNOWN_LEAGUES.WC;
   if (name.includes('copa america') || name.includes('copa américa')) return KNOWN_LEAGUES.COP;
   if (name.includes('concacaf')) return KNOWN_LEAGUES.CNL;
   if (name.includes('africa') || name.includes('caf')) return KNOWN_LEAGUES.AFCON;
@@ -273,7 +270,6 @@ export function getLeagueMeta(leagueName?: string, leagueCode?: string): LeagueM
   if (name.includes('denmark')) return KNOWN_LEAGUES.DEN;
   if (name.includes('norway')) return KNOWN_LEAGUES.NOR;
   if (name.includes('sweden')) return KNOWN_LEAGUES.SWE;
-  if (name.includes('poland')) return KNOWN_LEAGUES.POL;
   if (name.includes('uruguay')) return KNOWN_LEAGUES.URU;
   if (name.includes('chile')) return KNOWN_LEAGUES.CHI;
   if (name.includes('ecuador')) return KNOWN_LEAGUES.ECU;
@@ -282,8 +278,6 @@ export function getLeagueMeta(leagueName?: string, leagueCode?: string): LeagueM
   if (name.includes('recopa')) return KNOWN_LEAGUES.REC;
   if (name.includes('saudi') || name.includes('saudí')) return KNOWN_LEAGUES.KSA;
   if (name.includes('japan') || name.includes('j1 league')) return KNOWN_LEAGUES.JPN;
-  if (name.includes('korea') || name.includes('k league')) return KNOWN_LEAGUES.KOR;
-  if (name.includes('egypt') || name.includes('egipto')) return KNOWN_LEAGUES.EGY;
 
   // Fallback
   return {

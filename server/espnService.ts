@@ -225,14 +225,14 @@ function parseKeyEvent(ev: any, homeId: string): MatchEvent | null {
   return null;
 }
 
-/** espnId: the league inside ESPN's list of all leagues; null when ESPN has nothing for it. */
+/** espnId: the league inside ESPN's list of all leagues. */
 export const LEAGUES_CONFIG = [
   // National Teams & International Competitions (Priority)
   { slug: 'fifa.friendly', espnId: '3922', code: 'INT', name: 'Amistosos Internacionales', icon: '⚽' },
   { slug: 'uefa.nations', espnId: '2395', code: 'UNL', name: 'Liga de Naciones de la UEFA', icon: '🇪🇺' },
-  { slug: 'fifa.world', espnId: '606', code: 'WCQ', name: 'Eliminatorias Copa del Mundo', icon: '🏆' },
-  { slug: 'conmebol.copa', espnId: null, code: 'COP', name: 'Copa América', icon: '🌎' },
-  { slug: 'concacaf.nations', espnId: null, code: 'CNL', name: 'Liga de Naciones de la CONCACAF', icon: '🌎' },
+  { slug: 'fifa.world', espnId: '606', code: 'WC', name: 'Copa del Mundo', icon: '🏆' },
+  { slug: 'conmebol.america', espnId: '780', code: 'COP', name: 'Copa América', icon: '🌎' },
+  { slug: 'concacaf.nations.league', espnId: '19267', code: 'CNL', name: 'Liga de Naciones de la CONCACAF', icon: '🌎' },
   { slug: 'caf.nations', espnId: '3908', code: 'AFCON', name: 'Copa Africana de Naciones', icon: '🌍' },
   { slug: 'afc.asian.cup', espnId: '20219', code: 'ACUP', name: 'Copa Asiática de la AFC', icon: '🌏' },
 
@@ -256,7 +256,6 @@ export const LEAGUES_CONFIG = [
   { slug: 'den.1', espnId: '3913', code: 'DEN', name: 'Superliga de Dinamarca', icon: '🇩🇰' },
   { slug: 'nor.1', espnId: '3960', code: 'NOR', name: 'Eliteserien de Noruega', icon: '🇳🇴' },
   { slug: 'swe.1', espnId: '3945', code: 'SWE', name: 'Allsvenskan de Suecia', icon: '🇸🇪' },
-  { slug: 'pol.1', espnId: null, code: 'POL', name: 'Ekstraklasa de Polonia', icon: '🇵🇱' },
   { slug: 'esp.2', espnId: '3921', code: 'ESP2', name: 'LaLiga Hypermotion', icon: '🇪🇸' },
 
   // South American Leagues & Tournaments
@@ -277,8 +276,6 @@ export const LEAGUES_CONFIG = [
   { slug: 'usa.1', espnId: '770', code: 'MLS', name: 'Major League Soccer (MLS)', icon: '🇺🇸' },
   { slug: 'ksa.1', espnId: '21231', code: 'KSA', name: 'Liga Profesional Saudí', icon: '🇸🇦' },
   { slug: 'jpn.1', espnId: '750', code: 'JPN', name: 'J1 League de Japón', icon: '🇯🇵' },
-  { slug: 'kor.1', espnId: null, code: 'KOR', name: 'K League 1 de Corea', icon: '🇰🇷' },
-  { slug: 'egy.1', espnId: null, code: 'EGY', name: 'Premier League de Egipto', icon: '🇪🇬' },
 ];
 
 function parseOddsValue(odds: any): number | null {
@@ -595,7 +592,7 @@ function parseScoreboard(league: League, data: any): RawEspnMatch[] {
   return results;
 }
 
-const leagueByEspnId = new Map(LEAGUES_CONFIG.flatMap((l) => (l.espnId ? [[l.espnId, l] as const] : [])));
+const leagueByEspnId = new Map(LEAGUES_CONFIG.map((l) => [l.espnId, l] as const));
 
 /** ESPN's list with every league it covers, in one answer. Only the leagues of this app are kept. */
 function parseAllLeagues(data: any): RawEspnMatch[] {
@@ -613,7 +610,7 @@ function parseAllLeagues(data: any): RawEspnMatch[] {
 async function loadLeagueByLeague(compactDate: string, known: RawEspnMatch[]): Promise<RawEspnMatch[]> {
   let leaguesLoaded = 0;
   const lists = await Promise.all(
-    LEAGUES_CONFIG.filter((l) => l.espnId).map(async (league) => {
+    LEAGUES_CONFIG.map(async (league) => {
       try {
         const url = `https://site.api.espn.com/apis/site/v2/sports/soccer/${league.slug}/scoreboard?dates=${compactDate}`;
         const matches = parseScoreboard(league, await espnJson(url));
