@@ -95,7 +95,7 @@ export const TrackingPanel: React.FC<{ onOpen: (m: TrackedMatch) => void }> = ({
       <h3 className="font-bold text-white text-base">Seguimiento</h3>
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#141f33] px-4 py-3 text-xs text-slate-300">
         <p className="flex items-start gap-2 flex-1 min-w-56"><Bell className="w-4 h-4 shrink-0 text-sky-300" /> <span>{hasDevice ? DEVICE_TEXT : PERMISSION_TEXT[permission]}{test && <strong role="status" className="block mt-1 text-white">{test}</strong>}</span></p>
-        {permission === 'default' && <button type="button" onClick={askPermission} className="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-bold cursor-pointer">Activar avisos</button>}
+        {permission === 'default' && <button type="button" onClick={askPermission} className="px-3 py-1.5 rounded-lg bg-sky-700 hover:bg-sky-600 text-white font-bold cursor-pointer">Activar avisos</button>}
         {permission === 'granted' && <button type="button" onClick={runTest} className="px-3 py-1.5 rounded-lg border border-slate-600 hover:bg-slate-800 text-slate-100 font-semibold cursor-pointer">Probar aviso</button>}
       </div>
       {shown.length === 0 ? (

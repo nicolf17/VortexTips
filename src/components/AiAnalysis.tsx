@@ -56,7 +56,7 @@ export const AiAnalysis: React.FC<{ match: Match; isMatchLoading: boolean }> = (
             type="button"
             onClick={analyze}
             disabled={isLoading || isMatchLoading}
-            className="px-4 py-2 bg-sky-600 hover:bg-sky-500 disabled:opacity-60 disabled:cursor-wait text-white text-xs font-bold rounded-lg transition-colors cursor-pointer"
+            className="px-4 py-2 bg-sky-700 hover:bg-sky-600 disabled:opacity-60 disabled:cursor-wait text-white text-xs font-bold rounded-lg transition-colors cursor-pointer"
           >
             {isLoading ? 'Analizando...' : error ? 'Reintentar' : 'Analizar partido'}
           </button>
@@ -66,7 +66,7 @@ export const AiAnalysis: React.FC<{ match: Match; isMatchLoading: boolean }> = (
       {text ? (
         <>
           <SimpleMarkdown text={text} />
-          <p className="text-[11px] text-slate-400">
+          <p className="text-xs text-slate-400">
             Generado por IA con los datos publicados del partido. Puede equivocarse y no garantiza resultados.
           </p>
         </>

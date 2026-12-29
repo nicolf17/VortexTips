@@ -40,7 +40,7 @@ export const TrendsTab: React.FC<{ match: Match; store: PicksStore; live?: LiveM
     return (
       <div role="alert" className="bg-[#182337] rounded-xl p-5 border border-amber-600/50 space-y-3 text-sm text-slate-200">
         <p>{error}</p>
-        <button type="button" onClick={() => setAttempt(attempt + 1)} className="px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold cursor-pointer">
+        <button type="button" onClick={() => setAttempt(attempt + 1)} className="px-4 py-2 rounded-lg bg-sky-700 hover:bg-sky-600 text-white text-xs font-bold cursor-pointer">
           Reintentar
         </button>
       </div>
@@ -193,7 +193,7 @@ const TeamTrends: React.FC<SectionProps> = ({ match, trends, store }) => {
               );
             })}
           </div>
-          <p className="text-[11px] text-slate-400 leading-relaxed">
+          <p className="text-xs text-slate-400 leading-relaxed">
             “Necesita” es el porcentaje de aciertos con el que esa cuota no gana ni pierde.
             {venue === 'home' || venue === 'away' ? ` De ${teams[other].name} se cuentan los partidos ${venue === 'home' ? 'fuera' : 'en casa'}.` : ''}
             {lines.length > 0 && ' Cuotas de DraftKings (vía ESPN): compáralas con las de tu casa.'}
@@ -346,7 +346,7 @@ const PlayerTrends: React.FC<SectionProps & { live?: LiveMatch | null }> = ({ ma
               </li>
             ))}
           </ul>
-          <p className="text-[11px] text-slate-400 mt-2">
+          <p className="text-xs text-slate-400 mt-2">
             Solo cuenta los partidos que jugó cada uno. ESPN no publica los minutos, así que un suplente cuenta igual que un
             titular. Confirma la alineación antes de apostar.
           </p>

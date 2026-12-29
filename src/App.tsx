@@ -529,7 +529,7 @@ export default function App() {
               {/* Row 2: Active Competitions & Leagues for Selected Day (with clear country flags) */}
               <div className="flex items-center justify-between gap-2 overflow-x-auto no-scrollbar py-0.5">
                 <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
-                  <span className="text-[11px] font-semibold text-slate-400 shrink-0 hidden sm:inline mr-1">
+                  <span className="text-xs font-semibold text-slate-400 shrink-0 hidden sm:inline mr-1">
                     Competiciones del día:
                   </span>
                   {quickLeagueShortcuts.map((ql) => {
@@ -554,7 +554,7 @@ export default function App() {
                           )}
                           <span>{ql.name}</span>
                           {matchCount > 0 && (
-                            <span className={`text-[11px] font-mono px-1 rounded ${active ? 'bg-[#0c1d36] text-sky-200' : 'bg-slate-800 text-slate-400'}`}>
+                            <span className={`text-xs font-mono px-1 rounded ${active ? 'bg-[#0c1d36] text-sky-200' : 'bg-slate-800 text-slate-400'}`}>
                               {matchCount}
                             </span>
                           )}
@@ -612,7 +612,7 @@ export default function App() {
                   </p>
                   <button
                     onClick={() => day.reload()}
-                    className="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs cursor-pointer"
+                    className="px-4 py-2 rounded-xl bg-sky-700 hover:bg-sky-600 text-white font-bold text-xs cursor-pointer"
                   >
                     Reintentar
                   </button>
@@ -638,7 +638,7 @@ export default function App() {
                         setSelectedStatus('ALL');
                         setSearchQuery('');
                       }}
-                      className="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs transition-all cursor-pointer shadow-sm"
+                      className="px-4 py-2 rounded-xl bg-sky-700 hover:bg-sky-600 text-white font-bold text-xs transition-all cursor-pointer shadow-sm"
                     >
                       Ver todos los partidos ({matches.length})
                     </button>

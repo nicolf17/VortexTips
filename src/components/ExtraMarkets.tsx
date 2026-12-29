@@ -12,7 +12,7 @@ const Box: React.FC<{ title: string; isEmpty: boolean; children: React.ReactNode
 
 const Price: React.FC<{ label: string; odd: number }> = ({ label, odd }) => (
   <div className="bg-[#121c2d] rounded-lg p-2.5 border border-slate-750 text-center min-w-0">
-    <div className="text-[11px] text-slate-300 break-words">{label}</div>
+    <div className="text-xs text-slate-300 break-words">{label}</div>
     <div className="text-base font-bold text-sky-300 font-mono mt-0.5">{formatOdd(odd)}</div>
   </div>
 );
@@ -86,7 +86,7 @@ export const ExtraMarkets: React.FC<{ match: Match }> = ({ match }) => {
       </div>
       <Box title="Total de córners" isEmpty={corners.length === 0}>
         <table className="w-full text-xs text-center">
-          <thead className="text-[11px] text-slate-400">
+          <thead className="text-xs text-slate-400">
             <tr>
               <th className="pb-2 text-left font-semibold">Línea</th>
               <th className="pb-2 font-semibold">Más de</th>
@@ -112,7 +112,7 @@ export const ExtraMarkets: React.FC<{ match: Match }> = ({ match }) => {
           <Players players={cards} />
         </Box>
       </div>
-      <p className="text-[11px] text-slate-400">
+      <p className="text-xs text-slate-400">
         {provider} (vía ESPN).{' '}
         {lastUpdated
           ? `Última actualización de la casa: ${new Date(lastUpdated).toLocaleString('es-CO', {

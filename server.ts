@@ -28,21 +28,22 @@ if (apiKey) {
   });
 }
 
-import { EspnPausedError, type Lane } from './server/espnClient.ts';
+import { EspnPausedError } from './server/espnClient.ts';
 import { fetchRealMatches, fetchExactMatchStats, fetchMatchesOfDays } from './server/espnService.ts';
-import { fetchPickHistory, rememberPicks } from './server/pickHistoryService.ts';
-import { getTodayTabInfo, kickoffAt } from './src/utils/dateUtils.ts';
-import { createReview } from './server/reviewService.ts';
+import { fetchPickHistory } from './server/pickHistoryService.ts';
+import { getTodayTabInfo } from './src/utils/dateUtils.ts';
+import { fetchDayTrends, loadTrends } from './server/dayTrendsService.ts';
+import { ensureClock } from './server/pushService.ts';
 import { accountRoutes } from './server/accountRoutes.ts';
 import { fetchLiveMatch } from './server/liveService.ts';
 import { fetchStandings } from './server/standingsService.ts';
-import { fetchBasicMarkets, fetchMatchMarkets, fetchTrendOdds } from './server/marketsService.ts';
-import { fetchLeagueReferees, fetchRecord, fetchTeamHistory } from './server/historyService.ts';
-import { bestOfMatch, buildCandidates, isWorthShowing, neededPercent, percent } from './src/utils/trends.ts';
+import { fetchBasicMarkets, fetchMatchMarkets } from './server/marketsService.ts';
+import { fetchLeagueReferees, fetchRecord } from './server/historyService.ts';
+import { buildCandidates, isWorthShowing, neededPercent, percent } from './src/utils/trends.ts';
 import { fetchNbaDayPicks, fetchNbaGameData, fetchNbaGames, fetchNbaRecord } from './server/nbaService.ts';
 import { buildProps, buildVerdicts } from './src/utils/nba.ts';
 import type { NbaAnalysis, NbaGameData } from './src/types/nba.ts';
-import type { AiPick, DayPicks, MatchPicksResponse, MatchTrends, TrendCandidate } from './src/types/football.ts';
+import type { AiPick, MatchPicksResponse, TrendCandidate } from './src/types/football.ts';
 
 app.use(accountRoutes);
 
@@ -208,23 +209,6 @@ const PAUSED = 'ESPN limitó las consultas del historial. Inténtalo en unos 15 
 const sendFailure = (res: Response, err: unknown) =>
   res.status(err instanceof EspnPausedError ? 503 : 502).json({ error: err instanceof EspnPausedError ? PAUSED : 'No se pudieron cargar los datos.' });
 
-async function loadTrends(
-  leagueSlug: string, eventId: string, homeId: string, awayId: string, withOdds: boolean, lane: Lane = 'history'
-): Promise<MatchTrends> {
-  const [home, away, odds] = await Promise.all([
-    fetchTeamHistory(leagueSlug, homeId, awayId, eventId, lane),
-    fetchTeamHistory(leagueSlug, awayId, homeId, eventId, lane),
-    withOdds
-      ? fetchTrendOdds(leagueSlug, eventId, homeId, awayId).catch((err) => {
-          if (lane === 'background') throw err; // without its odds a match would look like one without picks
-          console.error(`Odds for ${eventId} not loaded:`, String(err));
-          return null;
-        })
-      : null,
-  ]);
-  return { home, away, odds };
-}
-
 app.get('/api/football/match-trends', async (req: Request, res: Response) => {
   const [leagueSlug, eventId, homeId, awayId] = ['leagueSlug', 'eventId', 'homeId', 'awayId'].map((k) =>
     String(req.query[k] || '')
@@ -239,43 +223,12 @@ app.get('/api/football/match-trends', async (req: Request, res: Response) => {
 });
 
 // Endpoint: strongest trends of the upcoming matches of a day
-const MAX_DAY_TRENDS = 20;
-const TOP_LEAGUES = ['UCL', 'COL', 'EPL', 'ESP', 'ITA', 'GER', 'FRA', 'LIB', 'POR', 'BRA', 'ARG', 'LMX'];
-type DayMatch = Awaited<ReturnType<typeof fetchRealMatches>>[number];
-const reviewDay = createReview('Trends', async (m: DayMatch) => {
-  const best = bestOfMatch(
-    m.id, await loadTrends(m.leagueSlug, m.id, m.homeTeam.id, m.awayTeam.id, true, 'background'), m.odds, m.homeTeam.name, m.awayTeam.name, m.awayTeam.id
-  );
-  await rememberPicks({
-    matchId: m.id, sport: 'football', leagueSlug: m.leagueSlug, league: m.league, homeName: m.homeTeam.name, awayName: m.awayTeam.name, dateKey: m.dateKey,
-    startsAt: kickoffAt(m.dateKey, m.startTime) ?? 0,
-  }, best);
-  return best;
-});
-
-async function loadDayTrends(date: string): Promise<DayPicks> {
-  const rank = (code: string) => (TOP_LEAGUES.includes(code) ? TOP_LEAGUES.indexOf(code) : 99);
-  const upcoming = (await fetchRealMatches(date)).filter((m) => m.status === 'SCHEDULED');
-  const chosen = upcoming
-    .filter((m) => m.odds.hasRealOdds)
-    .sort((a, b) => rank(a.leagueCode) - rank(b.leagueCode))
-    .slice(0, MAX_DAY_TRENDS);
-  const { results, isPartial } = await reviewDay(date, chosen);
-  const found = results.filter((r) => r !== null);
-  return {
-    value: found.map((f) => f.value).sort((a, b) => b.ev - a.ev),
-    likely: found.flatMap((f) => (f.likely ? [f.likely] : [])).sort((a, b) => b.estimate - a.estimate),
-    reviewed: results.length,
-    upcoming: upcoming.length,
-    isPartial,
-  };
-}
-
 app.get('/api/football/day-trends', async (req: Request, res: Response) => {
   const date = String(req.query.date || '');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return res.status(400).json({ error: 'Invalid date' });
+  ensureClock().catch((err) => console.error('Clock not started:', String(err)));
   try {
-    res.json(await loadDayTrends(date));
+    res.json(await fetchDayTrends(date));
   } catch (err) {
     console.error('Error fetching day trends:', err);
     sendFailure(res, err);
@@ -382,7 +335,7 @@ app.get('/api/pick-history/daily', async (req: Request, res: Response) => {
       return null;
     }
   };
-  const [football, nba] = await Promise.all([review(() => loadDayTrends(today)), review(() => fetchNbaDayPicks(today))]);
+  const [football, nba] = await Promise.all([review(() => fetchDayTrends(today)), review(() => fetchNbaDayPicks(today))]);
   const history = await fetchPickHistory().catch((err) => void console.error('Daily results failed:', err));
   res.set('Cache-Control', 'no-store').json({ football, nba, pending: history ? history.summaries.value.all.pending : null });
 });

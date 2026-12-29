@@ -39,7 +39,7 @@ const TeamTable: React.FC<{ team: LiveTeam; name: string; live: LiveMatch; match
       <table className="w-full mt-2 text-xs table-fixed">
         {groups.map((g, i) => (
           <tbody key={g.title}>
-            <tr className="text-[11px] text-slate-400">
+            <tr className="text-xs text-slate-400">
               <th scope="colgroup" className={`text-left font-bold ${i > 0 ? 'pt-4' : 'pt-1'} pb-1`}>{g.title}</th>
               {hasStarted && columns.map((c) => (
                 <th key={c.id} scope="col" aria-sort={sorted?.id === c.id ? 'descending' : undefined} className="w-[7.6%] sm:w-9 p-0 align-bottom">
@@ -79,7 +79,7 @@ const TeamTable: React.FC<{ team: LiveTeam; name: string; live: LiveMatch; match
                           <span className={hasStarted ? 'sm:hidden' : 'hidden'}>{p.shortName}</span>
                           <span className={hasStarted ? 'hidden sm:inline' : ''}>{p.name}</span>
                         </span>
-                        <span className="block truncate text-[11px] text-slate-400">{detailOf(p)}</span>
+                        <span className="block truncate text-xs text-slate-400">{detailOf(p)}</span>
                       </span>
                     </span>
                   </th>
@@ -157,7 +157,7 @@ export const LivePlayers: React.FC<{ live: LiveMatch | null; hasFailed: boolean;
       ) : (
         <p className={box}>Jugadores de {names[side]}: {NOT_AVAILABLE.toLowerCase()}.</p>
       )}
-      <p className="text-[11px] text-slate-400">
+      <p className="text-xs text-slate-400">
         {live.state !== 'pre' && 'Toca una columna para ordenar de más a menos, y otra vez para volver a titulares y suplentes. '}
         Toca la estrella para seguir a un jugador en Mis picks.{' '}
         {live.state !== 'pre' && `${columns.map((c) => `${c.short}: ${c.label.toLowerCase()}`).join(' • ')}. `}

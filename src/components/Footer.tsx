@@ -23,7 +23,7 @@ export const Footer: React.FC<FooterProps> = ({ onResetToHome }) => (
         <strong className="text-amber-300">+18</strong> Solo para mayores de edad. Las estadísticas y los análisis no
         garantizan resultados. Apuesta con responsabilidad y solo dinero que puedas permitirte perder.
       </p>
-      <p className="text-[11px]">© {new Date().getFullYear()} VortexTips • By Nicolas Lopez Forero</p>
+      <p className="text-xs">© {new Date().getFullYear()} VortexTips • By Nicolas Lopez Forero</p>
     </div>
   </footer>
 );

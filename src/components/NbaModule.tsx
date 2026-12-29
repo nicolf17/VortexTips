@@ -97,7 +97,7 @@ export const NbaModule: React.FC<{ store: PicksStore }> = ({ store }) => {
       {error && !games ? (
         <div role="alert" className="p-8 rounded-2xl bg-[#111D30] border border-amber-600/50 text-center space-y-3 text-sm text-slate-200">
           <p>{error}</p>
-          <button type="button" onClick={() => reload()} className="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs cursor-pointer">
+          <button type="button" onClick={() => reload()} className="px-4 py-2 rounded-xl bg-sky-700 hover:bg-sky-600 text-white font-bold text-xs cursor-pointer">
             Reintentar
           </button>
         </div>
@@ -114,7 +114,7 @@ export const NbaModule: React.FC<{ store: PicksStore }> = ({ store }) => {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             {games.map((g) => <GameCard key={g.id} game={g} onOpen={() => setOpenId(g.id)} />)}
           </div>
-          <p className="text-[11px] text-slate-400">
+          <p className="text-xs text-slate-400">
             Hora de Colombia. {provider ? `Cuotas de ${provider} (vía ESPN): compáralas con las de tu casa.` : `Cuotas: ${NOT_AVAILABLE.toLowerCase()}.`}
           </p>
         </>

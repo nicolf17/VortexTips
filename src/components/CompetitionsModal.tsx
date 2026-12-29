@@ -186,7 +186,7 @@ export const CompetitionsModal: React.FC<CompetitionsModalProps> = ({
                   <span className={isFavCat && favCount > 0 ? 'text-amber-400' : ''}>{cat.icon}</span>
                   <span>{cat.label}</span>
                   {isFavCat && (
-                    <span className="text-[11px] font-mono bg-slate-850 px-1.5 py-0.2 rounded text-slate-300">
+                    <span className="text-xs font-mono bg-slate-850 px-1.5 py-0.2 rounded text-slate-300">
                       {favCount}
                     </span>
                   )}
@@ -308,7 +308,7 @@ export const CompetitionsModal: React.FC<CompetitionsModalProps> = ({
                         <span className="font-bold text-xs sm:text-sm block truncate text-white">
                           {comp.name}
                         </span>
-                        <span className="text-[11px] text-slate-400 font-mono block">
+                        <span className="text-xs text-slate-400 font-mono block">
                           Cód: {comp.id}
                         </span>
                       </div>
@@ -320,7 +320,7 @@ export const CompetitionsModal: React.FC<CompetitionsModalProps> = ({
                           {count} hoy
                         </span>
                       ) : (
-                        <span className="text-[11px] font-mono text-slate-500 px-1.5 py-0.5">
+                        <span className="text-xs font-mono text-slate-500 px-1.5 py-0.5">
                           Próx. fecha
                         </span>
                       )}

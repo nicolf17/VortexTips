@@ -23,7 +23,7 @@ export const PickHistory: React.FC<{ order: Order; sport: HistoryFilter }> = ({ 
     return error ? (
       <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#141f33] px-4 py-3 text-sm text-amber-200">
         <span>No se pudo cargar el historial.</span>
-        <button type="button" onClick={() => reload()} className="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold cursor-pointer">Reintentar</button>
+        <button type="button" onClick={() => reload()} className="px-3 py-1.5 rounded-lg bg-sky-700 hover:bg-sky-600 text-white text-xs font-bold cursor-pointer">Reintentar</button>
       </div>
     ) : (
       <p role="status" className="flex items-center gap-2 rounded-xl bg-[#141f33] px-4 py-3 text-sm text-slate-300">
@@ -83,7 +83,7 @@ export const PickHistory: React.FC<{ order: Order; sport: HistoryFilter }> = ({ 
           )}
         </>
       )}
-      <p className="text-[11px] text-slate-400">
+      <p className="text-xs text-slate-400">
         {data.since && `Desde el ${dayOf(data.since)}, últimos tres meses como máximo. `}
         Un pick por partido, con {RULE[order]}. Se guarda la primera vez que sale, antes del partido, y no se cambia aunque después cambien la cuota o la
         opción. Anulado: el jugador no jugó, el resultado cayó justo en la línea, hubo prórroga en fútbol o ESPN no publicó el dato.

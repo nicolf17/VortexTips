@@ -8,6 +8,7 @@ import { espnFresh, espnJson, type Lane } from './espnClient.ts';
 import { bestOfGame, NBA_SAMPLE } from '../src/utils/nba.ts';
 import { toNumber } from './historyService.ts';
 import { createRecords } from './recordStore.ts';
+import { readShared, writeShared } from './sharedCache.ts';
 import { rememberPicks } from './pickHistoryService.ts';
 import { createReview } from './reviewService.ts';
 import { fetchProps, isCoherent, ofType, teamIdOf } from './marketsService.ts';
@@ -192,6 +193,12 @@ interface Listed {
 /** Finished games of this season and the last one, newest first. Preseason is left out. */
 const listGames = (teamId: string, lane: Lane): Promise<Listed[]> =>
   cached(`list_${teamId}`, LIST_CACHE_MS, async () => {
+    const saved = await readShared<{ games: Listed[]; at: number }>(`list:nba_${teamId}`);
+    if (saved) {
+      const answer = answers.get(`list_${teamId}`);
+      if (answer) answer.timestamp = saved.at; // it was already this old
+      return saved.games;
+    }
     const now = new Date();
     const season = now.getMonth() >= 8 ? now.getFullYear() + 1 : now.getFullYear();
     const isPlayoffs = now.getMonth() >= 3 && now.getMonth() <= 5;
@@ -209,7 +216,9 @@ const listGames = (teamId: string, lane: Lane): Promise<Listed[]> =>
         opponentLogo: rival?.team?.logos?.[0]?.href || logoOf(rival?.team?.abbreviation || ''),
       });
     }
-    return [...games.values()].sort((a, b) => b.date.localeCompare(a.date));
+    const list = [...games.values()].sort((a, b) => b.date.localeCompare(a.date));
+    await writeShared(`list:nba_${teamId}`, { games: list, at: Date.now() }, LIST_CACHE_MS / 1000);
+    return list;
   });
 
 /** It fails as a whole if a game cannot be loaded: a sample with holes would give misleading percentages. */
@@ -354,7 +363,7 @@ const reviewDay = createReview('NBA picks', async (g: NbaGame, date) => {
 /** Best market of every upcoming game of a day. */
 export async function fetchNbaDayPicks(date: string): Promise<NbaDayPicks> {
   const upcoming = (await fetchNbaGames(date)).filter((g) => g.status === 'SCHEDULED');
-  const { results, isPartial } = await reviewDay(date, upcoming);
+  const { results, isPartial, updatedAt } = await reviewDay(date, upcoming);
   const found = results.flatMap((r) => (r.best ? [r.best] : []));
   return {
     value: found.map((f) => f.value).sort((a, b) => b.ev - a.ev),
@@ -363,5 +372,6 @@ export async function fetchNbaDayPicks(date: string): Promise<NbaDayPicks> {
     upcoming: upcoming.length,
     withoutPlayerOdds: results.filter((r) => !r.hasPlayerOdds).length,
     isPartial,
+    updatedAt,
   };
 }

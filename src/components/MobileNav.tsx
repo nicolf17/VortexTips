@@ -30,7 +30,7 @@ export const MobileNav: React.FC<MobileNavProps> = ({
               <span className="absolute -top-1 -right-1.5 h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
             )}
           </div>
-          <span className="text-[11px] font-bold">Fútbol</span>
+          <span className="text-xs font-bold">Fútbol</span>
         </button>
 
         {/* NBA */}
@@ -43,7 +43,7 @@ export const MobileNav: React.FC<MobileNavProps> = ({
           }`}
         >
           <Volleyball className="w-4 h-4 mb-1 text-slate-300" />
-          <span className="text-[11px] font-bold">NBA</span>
+          <span className="text-xs font-bold">NBA</span>
         </button>
 
         {/* Mejores del día */}
@@ -56,7 +56,7 @@ export const MobileNav: React.FC<MobileNavProps> = ({
           }`}
         >
           <Flame className="w-4 h-4 mb-1 text-slate-300" />
-          <span className="text-[11px] font-bold">Mejores</span>
+          <span className="text-xs font-bold">Mejores</span>
         </button>
 
         {/* Buscador */}
@@ -69,7 +69,7 @@ export const MobileNav: React.FC<MobileNavProps> = ({
           }`}
         >
           <Search className="w-4 h-4 mb-1" />
-          <span className="text-[11px] font-bold">Buscar</span>
+          <span className="text-xs font-bold">Buscar</span>
         </button>
 
         {/* Mis picks */}
@@ -82,7 +82,7 @@ export const MobileNav: React.FC<MobileNavProps> = ({
           }`}
         >
           <Bookmark className="w-4 h-4 mb-1 text-slate-300" />
-          <span className="text-[11px] font-bold">Picks</span>
+          <span className="text-xs font-bold">Picks</span>
         </button>
 
       </div>

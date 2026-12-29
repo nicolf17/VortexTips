@@ -211,7 +211,7 @@ export const CompactLeagueMatchList: React.FC<CompactLeagueMatchListProps> = ({
                         <button
                           type="button"
                           onClick={(e) => toggleFavorite(e, match.id)}
-                          className="text-slate-400 hover:text-amber-400 transition-colors p-0.5 shrink-0 cursor-pointer"
+                          className="text-slate-400 hover:text-amber-400 transition-colors -mx-1 w-8 flex items-center justify-center shrink-0 cursor-pointer"
                           title={isFav ? 'Quitar de favoritos' : 'Añadir a favoritos'}
                         >
                           <Star
@@ -226,12 +226,12 @@ export const CompactLeagueMatchList: React.FC<CompactLeagueMatchListProps> = ({
                         {/* Kickoff Time (12h Colombia AM/PM) or Live Status */}
                         <div className="w-16 sm:w-20 shrink-0 text-left">
                           {isLive ? (
-                            <span className="flex items-center gap-1 text-[11px] font-bold text-emerald-300 bg-emerald-950/70 border border-emerald-800/50 px-1.5 py-0.5 rounded animate-pulse">
+                            <span className="flex items-center gap-1 text-xs font-bold text-emerald-300 bg-emerald-950/70 border border-emerald-800/50 px-1.5 py-0.5 rounded animate-pulse">
                               <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
                               <span>{match.minute ? `${match.minute}'` : 'VIVO'}</span>
                             </span>
                           ) : isFinished ? (
-                            <span className="text-[11px] font-bold text-slate-400 bg-slate-800 px-1.5 py-0.5 rounded">
+                            <span className="text-xs font-bold text-slate-400 bg-slate-800 px-1.5 py-0.5 rounded">
                               Final
                             </span>
                           ) : (
@@ -249,7 +249,7 @@ export const CompactLeagueMatchList: React.FC<CompactLeagueMatchListProps> = ({
                               <div className="w-6 h-6 rounded-full bg-slate-200 p-0.5 flex items-center justify-center shrink-0 overflow-hidden">
                                 <Logo
                                   src={match.homeTeam.logo} px={72} alt={match.homeTeam.name} className="w-full h-full object-contain"
-                                  fallback={<span className="text-[10px] font-bold text-slate-800">
+                                  fallback={<span className="text-xs font-bold text-slate-800">
                                     {match.homeTeam.shortName?.substring(0, 2) || 'L'}
                                   </span>}
                                 />
@@ -275,7 +275,7 @@ export const CompactLeagueMatchList: React.FC<CompactLeagueMatchListProps> = ({
                               <div className="w-6 h-6 rounded-full bg-slate-200 p-0.5 flex items-center justify-center shrink-0 overflow-hidden">
                                 <Logo
                                   src={match.awayTeam.logo} px={72} alt={match.awayTeam.name} className="w-full h-full object-contain"
-                                  fallback={<span className="text-[10px] font-bold text-slate-800">
+                                  fallback={<span className="text-xs font-bold text-slate-800">
                                     {match.awayTeam.shortName?.substring(0, 2) || 'V'}
                                   </span>}
                                 />
@@ -339,7 +339,7 @@ export const CompactLeagueMatchList: React.FC<CompactLeagueMatchListProps> = ({
                             )}
                           </>
                         ) : (
-                          <span className="text-[11px] text-slate-400">Cuotas: {NOT_AVAILABLE.toLowerCase()}</span>
+                          <span className="text-xs text-slate-400">Cuotas: {NOT_AVAILABLE.toLowerCase()}</span>
                         )}
 
                         {/* Quick Stats trigger button */}
@@ -349,7 +349,7 @@ export const CompactLeagueMatchList: React.FC<CompactLeagueMatchListProps> = ({
                             e.stopPropagation();
                             onOpenAnalysis(match);
                           }}
-                          className="p-1 rounded-md text-slate-400 hover:text-white hover:bg-slate-800 border border-transparent hover:border-slate-700 transition-colors"
+                          className="w-8 flex items-center justify-center shrink-0 rounded-md text-slate-400 hover:text-white hover:bg-slate-800 border border-transparent hover:border-slate-700 transition-colors"
                           title="Abrir análisis estadístico completo"
                         >
                           <BarChart2 className="w-3.5 h-3.5 text-slate-300" />

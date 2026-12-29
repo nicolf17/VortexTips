@@ -76,7 +76,7 @@ export const SavePick: React.FC<SavePickProps> = ({ match, selection, tally, odd
         <span className="block">Valor apostado (opcional)</span>
         <input inputMode="decimal" value={stakeText} onChange={(e) => setStakeText(e.target.value)} className={input} />
       </label>
-      <button type="submit" disabled={!isValidOdd} className="px-3 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white font-bold cursor-pointer">
+      <button type="submit" disabled={!isValidOdd} className="px-3 py-2 rounded-lg bg-sky-700 hover:bg-sky-600 disabled:opacity-50 text-white font-bold cursor-pointer">
         Guardar
       </button>
       <button type="button" onClick={() => setIsOpen(false)} className="px-2 py-2 text-slate-400 hover:text-white cursor-pointer">

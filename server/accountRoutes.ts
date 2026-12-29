@@ -1,5 +1,6 @@
 import { Router, type Request, type Response } from 'express';
 import { accountOf, deleteData, googleClientId, signIn, signOut, syncItems } from './accountService.ts';
+import { prepareNext } from './dayClock.ts';
 import { forgetDevice, hasPush, isClock, pushKey, runClock, saveDevice, sendTest } from './pushService.ts';
 
 export const accountRoutes = Router();
@@ -70,7 +71,11 @@ accountRoutes.post('/api/push/test', handle('Test alert', async (req, res) => {
 
 accountRoutes.post('/api/push/tick', handle('Clock', async (req, res) => {
   if (!(await isClock(req.headers.authorization))) return res.status(401).json({ error: 'Unauthorized' });
-  const result = await runClock();
-  console.log('Alerts round:', JSON.stringify(result));
+  const startedAt = Date.now();
+  const alerts = await runClock().catch((err) => void console.error('Alerts round failed:', String(err)));
+  // With what is left of the minute, the picks of the day are kept ready
+  const prepared = await prepareNext(startedAt + 40 * 1000);
+  const result = { ...alerts, prepared, ms: Date.now() - startedAt };
+  console.log('Clock round:', JSON.stringify(result));
   res.json(result);
 }));

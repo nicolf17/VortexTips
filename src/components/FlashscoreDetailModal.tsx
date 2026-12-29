@@ -94,7 +94,7 @@ const OddCard: React.FC<{ label: string; odd: number | null | undefined; probabi
       <div className="text-xs font-medium text-slate-400 mt-1.5">{NOT_AVAILABLE}</div>
     )}
     {probability !== undefined && (
-      <div className="mt-1 text-[11px] text-slate-400">{probability}% prob. implícita</div>
+      <div className="mt-1 text-xs text-slate-400">{probability}% prob. implícita</div>
     )}
   </div>
 );
@@ -204,7 +204,7 @@ const MatchDetail: React.FC<{ match: Match; onClose: () => void; opensOnPlayers:
                   <div className="px-2 sm:px-4 py-1.5 whitespace-nowrap bg-slate-900 border border-slate-700 text-white rounded-xl font-mono font-extrabold text-lg sm:text-2xl shadow-inner tracking-wider">
                     <LiveScore value={match.homeScore} className="px-1" /> - <LiveScore value={match.awayScore} className="px-1" />
                   </div>
-                  <span className={`text-[11px] font-bold mt-1.5 flex items-center gap-1.5 ${
+                  <span className={`text-xs font-bold mt-1.5 flex items-center gap-1.5 ${
                     isLive ? 'text-sky-400 animate-pulse' : 'text-slate-400'
                   }`}>
                     {isLive && <span className="w-2 h-2 rounded-full bg-sky-400 animate-ping"></span>}
@@ -216,7 +216,7 @@ const MatchDetail: React.FC<{ match: Match; onClose: () => void; opensOnPlayers:
                   <div className="px-3.5 py-1.5 bg-[#0f2442] text-sky-200 border border-sky-500/50 rounded-xl font-mono font-bold text-xs shadow-xs flex flex-col items-center">
                     <span className="text-white text-sm whitespace-nowrap">{kickoffTime}</span>
                   </div>
-                  <span className="hidden sm:block text-[11px] text-slate-400 font-medium mt-1">
+                  <span className="hidden sm:block text-xs text-slate-400 font-medium mt-1">
                     Hora Colombia
                   </span>
                 </>
@@ -240,7 +240,7 @@ const MatchDetail: React.FC<{ match: Match; onClose: () => void; opensOnPlayers:
         </div>
 
         {/* Tab Navigation */}
-        <div className="sticky top-0 z-20 flex items-center gap-1 px-2 sm:px-5 border-b border-slate-750 bg-[#0f1725] overflow-x-auto text-xs font-semibold scrollbar-none">
+        <div className="sticky top-0 z-20 flex items-center gap-1 px-2 sm:px-5 border-b border-slate-750 bg-[#0f1725] overflow-x-auto text-xs font-semibold no-scrollbar">
           {hasStarted && (
             <button
               onClick={() => setActiveTab('events')}
@@ -366,7 +366,7 @@ const MatchDetail: React.FC<{ match: Match; onClose: () => void; opensOnPlayers:
                         )}
                       </div>
                       {ev.team && (
-                        <span className="text-[11px] text-slate-400 shrink-0">
+                        <span className="text-xs text-slate-400 shrink-0">
                           {ev.team === 'home' ? match.homeTeam.shortName : match.awayTeam.shortName}
                         </span>
                       )}
@@ -414,7 +414,7 @@ const MatchDetail: React.FC<{ match: Match; onClose: () => void; opensOnPlayers:
               <div className="bg-[#182337] rounded-xl p-4 border border-slate-750">
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                   <h4 className="font-bold text-white text-sm">Resultado final (1X2)</h4>
-                  <span className="text-[11px] text-slate-400">{oddsSource(match.odds)}</span>
+                  <span className="text-xs text-slate-400">{oddsSource(match.odds)}</span>
                 </div>
                 <div className="grid grid-cols-3 gap-2 sm:gap-3">
                   <OddCard label={match.homeTeam.name} odd={match.odds.home} probability={prob?.home} />
@@ -436,7 +436,7 @@ const MatchDetail: React.FC<{ match: Match; onClose: () => void; opensOnPlayers:
           {/* TAB: REFEREE */}
           {activeTab === 'referee' && (
             <div className="bg-[#182337] rounded-xl p-4 border border-slate-750">
-              <div className="text-[11px] text-slate-400">Árbitro designado</div>
+              <div className="text-xs text-slate-400">Árbitro designado</div>
               <h4 className="font-bold text-white text-base mb-4">
                 {match.refereeInfo?.name || (isLoading ? 'Cargando...' : NOT_AVAILABLE)}
               </h4>

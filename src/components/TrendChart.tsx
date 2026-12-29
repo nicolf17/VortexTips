@@ -23,7 +23,7 @@ const shortDate = (iso: string) =>
 const Crest: React.FC<{ src: string }> = ({ src }) => (
   // Light disc: several crests are dark and would vanish on this background
   <span className="w-8 h-8 rounded-full bg-slate-200 flex items-center justify-center shrink-0 overflow-hidden">
-    <Logo src={src} px={72} className="w-6 h-6 object-contain" fallback={<span className="text-xs text-slate-700">?</span>} />
+    <Logo src={src} px={72} className="w-6 h-6 object-contain" fallback={<span className="text-[11px] text-slate-700">?</span>} />
   </span>
 );
 
@@ -46,7 +46,7 @@ export const TrendChart: React.FC<{ bars: ChartBar[]; line: number; valueLabel: 
 
   return (
     <figure className="min-w-0">
-      <figcaption className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-300 mb-2">
+      <figcaption className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-300 mb-2">
         <span className="flex items-center gap-1.5">
           <span className="w-2.5 h-2.5 rounded-xs" style={{ background: OVER }} /> Supera {line}
         </span>
@@ -92,7 +92,7 @@ export const TrendChart: React.FC<{ bars: ChartBar[]; line: number; valueLabel: 
               <div className="w-full px-0.5 pt-2 flex flex-col items-center gap-1 text-center">
                 <Crest src={game.opponentLogo || `https://a.espncdn.com/i/teamlogos/soccer/500/${game.opponentId}.png`} />
                 <span
-                  className={`${hasLongWord(game.opponent) ? 'text-[10px]' : 'text-xs'} font-semibold text-slate-100 leading-tight line-clamp-2 break-words w-full`}
+                  className={`${hasLongWord(game.opponent) ? 'text-[11px]' : 'text-[11px]'} font-semibold text-slate-100 leading-tight line-clamp-2 break-words w-full`}
                 >
                   {shortName(game.opponent)}
                 </span>

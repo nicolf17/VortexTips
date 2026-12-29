@@ -217,7 +217,7 @@ const PlayerProps: React.FC<SectionProps> = ({ data, match, store }) => {
               );
             })}
           </div>
-          <p className="text-[11px] text-slate-400">“Necesita” es el porcentaje de aciertos con el que esa cuota no gana ni pierde. La prórroga cuenta.</p>
+          <p className="text-xs text-slate-400">“Necesita” es el porcentaje de aciertos con el que esa cuota no gana ni pierde. La prórroga cuenta.</p>
         </section>
       )}
 
@@ -255,7 +255,7 @@ const PlayerProps: React.FC<SectionProps> = ({ data, match, store }) => {
               </li>
             ))}
           </ul>
-          <p className="text-[11px] text-slate-400 mt-2">Solo cuenta los partidos que jugó cada uno. Confirma los lesionados poco antes del partido: en la NBA cambian el mismo día.</p>
+          <p className="text-xs text-slate-400 mt-2">Solo cuenta los partidos que jugó cada uno. Confirma los lesionados poco antes del partido: en la NBA cambian el mismo día.</p>
         </section>
       )}
     </>
@@ -446,7 +446,7 @@ export const NbaGamePage: React.FC<{ game: NbaGame; date: string; onClose: () =>
               ) : error ? (
                 <div role="alert" className="bg-[#182337] rounded-xl p-5 border border-amber-600/50 space-y-3 text-sm text-slate-200">
                   <p>{error}</p>
-                  <button type="button" onClick={() => setAttempt(attempt + 1)} className="px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold cursor-pointer">
+                  <button type="button" onClick={() => setAttempt(attempt + 1)} className="px-4 py-2 rounded-lg bg-sky-700 hover:bg-sky-600 text-white text-xs font-bold cursor-pointer">
                     Reintentar
                   </button>
                 </div>
