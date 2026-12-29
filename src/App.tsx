@@ -477,10 +477,10 @@ export default function App() {
       />
 
       {/* Main Container */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-5 min-w-0 overflow-hidden">
+      <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-3 sm:py-5 min-w-0 overflow-hidden">
         {/* MODULE 1: CARTELERA DE PARTIDOS */}
         {activeModule === 'partidos' && (
-          <div className="w-full min-w-0 space-y-4 overflow-hidden">
+          <div className="w-full min-w-0 space-y-3 sm:space-y-4 overflow-hidden">
             {/* Dynamic 7-Day Date Carousel */}
             <div>
               <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar">
@@ -490,7 +490,7 @@ export default function App() {
                     <button
                       key={d.dateKey}
                       onClick={() => setSelectedDate(d.label)}
-                      className={`flex-1 min-w-[85px] sm:min-w-[110px] py-2 px-2.5 rounded-xl text-center transition-all cursor-pointer ${
+                      className={`flex-1 min-w-[72px] sm:min-w-[110px] py-1.5 sm:py-2 px-2 sm:px-2.5 rounded-xl text-center transition-all cursor-pointer ${
                         isActive
                           ? 'bg-[#17365f] text-white'
                           : 'bg-[#111D30] hover:bg-slate-800 text-slate-300 hover:text-white'
@@ -519,19 +519,20 @@ export default function App() {
             />
 
             {/* Interactive Filters & Controls Bar */}
-            <div className="space-y-3">
+            <div className="space-y-2 sm:space-y-3">
               {/* Row 1: Competition Dropdown Trigger + Status Filters */}
-              <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
+              <div className="flex items-center lg:justify-between gap-1.5 sm:gap-3 overflow-x-auto no-scrollbar">
                 {/* Competition Dropdown Trigger */}
-                <div className="flex items-center gap-2 flex-wrap">
+                <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
                   <button
                     onClick={() => setIsCompetitionsModalOpen(true)}
-                    className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[#19283E] hover:bg-slate-800 text-white font-bold text-xs sm:text-sm border border-slate-700 hover:border-slate-600 transition-all cursor-pointer group active:scale-95 shadow-sm"
+                    className="flex items-center gap-1.5 sm:gap-2 px-3 sm:px-3.5 py-1.5 sm:py-2 rounded-lg sm:rounded-xl bg-[#19283E] hover:bg-slate-800 text-white font-bold text-xs sm:text-sm border border-slate-700 hover:border-slate-600 transition-all cursor-pointer group active:scale-95 shadow-sm"
                     title="Abrir menú y buscador de competiciones"
                   >
                     <Trophy className="w-4 h-4 text-slate-300 shrink-0" />
-                    <span>Competiciones & Ligas</span>
-                    <span className="flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-[#19283E] text-slate-200 font-mono text-xs border border-slate-700">
+                    <span className="sm:hidden">Ligas</span>
+                    <span className="hidden sm:inline">Competiciones & Ligas</span>
+                    <span className="hidden sm:flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-[#19283E] text-slate-200 font-mono text-xs border border-slate-700">
                       <CountryFlag leagueCode={selectedLeagueObj.id} icon={selectedLeagueObj.icon} className="w-4 h-2.5" /> {selectedLeagueObj?.name || 'Todas'}
                     </span>
                     <ChevronDown className="w-3.5 h-3.5 text-slate-400 group-hover:translate-y-0.5 transition-transform shrink-0" />
@@ -554,7 +555,7 @@ export default function App() {
                 </div>
 
                 {/* Status Quick Pills: Todos, En Vivo, and ⭐ Favoritos */}
-                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar text-xs font-bold">
+                <div className="flex items-center gap-1.5 shrink-0 text-xs font-bold">
                   <button
                     onClick={() => setSelectedStatus('ALL')}
                     className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer shrink-0 ${
@@ -632,11 +633,11 @@ export default function App() {
                     })}
                 </div>
 
-                {/* Minimalist Manual Refresh Button (internal sync without visible badge texts) */}
+                {/* Minimalist Manual Refresh Button (the header already has one on phones) */}
                 <button
                   onClick={() => loadMatches(selectedDate)}
                   disabled={isLoadingMatches}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#19283E] hover:bg-slate-800 text-slate-300 hover:text-white font-bold transition-all cursor-pointer text-xs border border-slate-750 shrink-0"
+                  className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#19283E] hover:bg-slate-800 text-slate-300 hover:text-white font-bold transition-all cursor-pointer text-xs border border-slate-750 shrink-0"
                   title="Actualizar partidos del día"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${isLoadingMatches ? 'animate-spin text-slate-300' : 'text-slate-400'}`} />
@@ -736,17 +737,7 @@ export default function App() {
         {activeModule === 'mejores' && <BestOfDayModule store={picks} onOpenMatch={openMatch} />}
       </main>
 
-      {/* Global Desktop & Tablet Footer with Functional Search & Ligas */}
-      <Footer
-        onSelectLeague={handleSelectLeagueAction}
-        onOpenSearch={() => setActiveModule('buscador')}
-        onOpenNba={() => setActiveModule('nba')}
-        onOpenToday={() => {
-          setSelectedDate(todayInfo.label);
-          setActiveModule('partidos');
-        }}
-        onResetToHome={handleResetToHome}
-      />
+      <Footer onResetToHome={handleResetToHome} />
 
       {/* POPUP / MODAL WINDOW FOR COMPETITIONS & MATCHES */}
       <CompetitionsModal

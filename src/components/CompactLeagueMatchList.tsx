@@ -203,7 +203,7 @@ export const CompactLeagueMatchList: React.FC<CompactLeagueMatchListProps> = ({
                     <div
                       key={match.id}
                       onClick={() => onOpenAnalysis(match)}
-                      className="px-3 sm:px-4 py-2.5 hover:bg-[#182338] transition-colors cursor-pointer flex flex-col md:flex-row md:items-center justify-between gap-3 group"
+                      className="px-3 sm:px-4 py-2.5 hover:bg-[#182338] transition-colors cursor-pointer flex flex-col md:flex-row md:items-center justify-between gap-2 md:gap-3 group"
                     >
                       {/* Left Side: Favorite Star + 12h Time + Teams (Stacked) + Center Status */}
                       <div className="flex items-center gap-3 min-w-0 flex-1">

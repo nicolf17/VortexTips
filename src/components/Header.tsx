@@ -37,19 +37,19 @@ export const Header: React.FC<HeaderProps> = ({
 
   return (
     <header className="sticky top-0 z-30 bg-[#080D18]/95 backdrop-blur-md border-b border-slate-800 text-slate-100 shadow-sm">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-13 sm:h-16 flex items-center justify-between">
         {/* Brand / Logo - Clicking returns to Home */}
         <button
           onClick={onResetToHome}
           className="flex items-center gap-3 group text-left transition-transform active:scale-98 focus:outline-none cursor-pointer"
           title="Volver al menú principal"
         >
-          <div className="w-10 h-10 rounded-xl bg-slate-800 border border-slate-700 flex items-center justify-center text-slate-200 shadow-sm group-hover:border-slate-600 transition-colors">
+          <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-slate-800 border border-slate-700 flex items-center justify-center text-slate-200 shadow-sm group-hover:border-slate-600 transition-colors">
             <Activity className="w-5 h-5 text-slate-300" />
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <span className="text-xl font-extrabold tracking-tight text-white">
+              <span className="text-lg sm:text-xl font-extrabold tracking-tight text-white">
                 VORTEXTIPS
               </span>
             </div>
