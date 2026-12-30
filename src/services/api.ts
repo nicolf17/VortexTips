@@ -211,7 +211,8 @@ export const signOutAccount = () => postJson('/api/account/sign-out');
 export const deleteAccountData = () => postJson('/api/account/delete-data');
 export const syncAccount = async (items: SyncItems): Promise<SyncItems> => (await postJson<{ items: SyncItems }>('/api/account/sync', { items })).items;
 
-export const savePushDevice = (subscription: PushSubscriptionJSON, tracked: TrackedMatch[]) => postJson('/api/push/device', { subscription, tracked });
+export const savePushDevice = (subscription: PushSubscriptionJSON, deviceId: string, tracked: TrackedMatch[]) => postJson('/api/push/device', { subscription, deviceId, tracked });
+export const sendSeenAlerts = (endpoint: string, keys: string[]) => postJson('/api/push/seen', { endpoint, keys });
 export const forgetPushDevice = (endpoint: string) => postJson('/api/push/forget', { endpoint });
 export const requestPushTest = (endpoint: string) => postJson('/api/push/test', { endpoint });
 

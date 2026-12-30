@@ -17,6 +17,7 @@ export const hasPush = Boolean(hasStore && CLOCK_TOKEN && SITE);
 const MAX_DEVICES = 500;
 const MAX_MATCHES = 30;
 const DEVICES = 'devices';
+const SENT_SECONDS = 5 * 24 * 3600;
 // Only real push services: the server must not call any address a visitor sends
 const PUSH_HOSTS = /^(fcm\.googleapis\.com|([\w-]+\.)*push\.services\.mozilla\.com|([\w-]+\.)*notify\.windows\.com|([\w-]+\.)*push\.apple\.com)$/;
 
@@ -25,6 +26,8 @@ interface Device {
   /** The account signed in on it: its saved data is used instead of `tracked`. */
   sub: string | null;
   tracked: TrackedMatch[];
+  /** Chosen by the browser: it stays the same when the address of the subscription changes. */
+  deviceId?: string;
 }
 
 const vapid = () => once('vapid', () => webpush.generateVAPIDKeys());
@@ -73,13 +76,19 @@ const isTracked = (m: any): m is TrackedMatch =>
   /^\d+$/.test(m?.id) && /^[a-z0-9._]+$/i.test(m.leagueSlug) && Array.isArray(m.players) && Array.isArray(m.picks);
 
 /** Saves a device and what it follows. false when it is not acceptable. */
-export async function saveDevice(subscription: unknown, tracked: unknown, sub: string | null): Promise<boolean> {
+export async function saveDevice(subscription: unknown, tracked: unknown, sub: string | null, deviceId?: unknown): Promise<boolean> {
   const valid = readSubscription(subscription);
   if (!valid || !Array.isArray(tracked) || tracked.length > 100 || !tracked.every(isTracked)) return false;
   const id = idOf(valid.endpoint);
   const [isKnown, count] = await redis(['HEXISTS', DEVICES, id], ['HLEN', DEVICES]);
-  if (!isKnown && count >= MAX_DEVICES) throw new Error('Too many devices');
-  const device: Device = { subscription: valid, sub, tracked: sub ? [] : tracked };
+  const isNamed = typeof deviceId === 'string' && /^[\w-]{20,60}$/.test(deviceId);
+  // A new address of a device already here takes its place, with the memory of what it was sent
+  const old = !isKnown && isNamed ? (toEntries((await redis(['HGETALL', DEVICES]))[0]) as [string, Device][]).filter(([, d]) => d.deviceId === deviceId) : [];
+  if (!isKnown && !old.length && count >= MAX_DEVICES) throw new Error('Too many devices');
+  for (const [oldId] of old) {
+    await redis(['SUNIONSTORE', `sent:${id}`, `sent:${id}`, `sent:${oldId}`], ['EXPIRE', `sent:${id}`, SENT_SECONDS], ['HDEL', DEVICES, oldId], ['DEL', `sent:${oldId}`]);
+  }
+  const device: Device = { subscription: valid, sub, tracked: sub ? [] : tracked, ...(isNamed && { deviceId }) };
   await redis(['HSET', DEVICES, id, JSON.stringify(device)]);
   await ensureClock();
   return true;
@@ -87,7 +96,14 @@ export async function saveDevice(subscription: unknown, tracked: unknown, sub: s
 
 export const forgetDevice = (endpoint: string) => redis(['HDEL', DEVICES, idOf(endpoint)], ['DEL', `sent:${idOf(endpoint)}`]);
 
-/** true when it was delivered to the push service. A device that no longer exists is forgotten. */
+/** Alerts the device has already shown inside the app. */
+export async function markSeen(endpoint: string, keys: string[]) {
+  const id = idOf(endpoint);
+  const [isKnown] = await redis(['HEXISTS', DEVICES, id]);
+  if (isKnown) await redis(['SADD', `sent:${id}`, ...keys], ['EXPIRE', `sent:${id}`, SENT_SECONDS]);
+}
+
+/** false when the push service did not take it. A device that no longer exists is forgotten. */
 async function send(subscription: PushSubscription, message: { title: string; body: string; tag: string; url: string }): Promise<boolean> {
   try {
     await webpush.sendNotification(subscription, JSON.stringify(message), {
@@ -97,7 +113,8 @@ async function send(subscription: PushSubscription, message: { title: string; bo
   } catch (err: any) {
     console.error('Alert not delivered:', err?.statusCode || String(err));
     if (err?.statusCode === 404 || err?.statusCode === 410) await forgetDevice(subscription.endpoint);
-    return false;
+    // Without an answer it may well have arrived: better one alert less than the same one twice
+    return !err?.statusCode && /timeout|ECONNRESET|socket hang up/i.test(String(err));
   }
 }
 
@@ -149,7 +166,7 @@ export async function runClock(): Promise<{ devices: number; matches: number; se
         if (!now) continue;
         try {
           for (const alert of alertsOf(m, now)) {
-            const [isNew] = await redis(['SADD', `sent:${id}`, alert.key], ['EXPIRE', `sent:${id}`, 5 * 24 * 3600]);
+            const [isNew] = await redis(['SADD', `sent:${id}`, alert.key], ['EXPIRE', `sent:${id}`, SENT_SECONDS]);
             if (!isNew) continue;
             if (await send(device.subscription, messageOf(alert))) sent++;
             else await redis(['SREM', `sent:${id}`, alert.key]); // tried again in the next round

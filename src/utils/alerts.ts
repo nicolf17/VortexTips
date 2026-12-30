@@ -55,6 +55,9 @@ export function isInWindow(m: TrackedMatch, hoursAfter = 6): boolean {
   return elapsed > -LINEUP_WINDOW_MS && elapsed < hoursAfter * HOUR;
 }
 
+/** The same market saved twice, for example on two devices, is one alert. */
+const marketKey = (p: SavedPick) => `${p.matchId}_${Object.values(p.selection).join('_')}`;
+
 export function alertsOf(m: TrackedMatch, live: LiveMatch): Alert[] {
   const teams = `${m.homeName} vs ${m.awayName}`;
   const found: Alert[] = [];
@@ -71,19 +74,25 @@ export function alertsOf(m: TrackedMatch, live: LiveMatch): Alert[] {
     });
   }
   if (live.state === 'in') {
-    for (const p of m.picks) {
+    const picks = [...new Map(m.picks.map((p) => [marketKey(p), p])).values()];
+    const gone = new Map<string, string[]>();
+    for (const p of picks) {
       const { status, value } = progressOf(p.selection, live);
       const playerId = playerIdOf(p.selection);
       if (status === 'won' || status === 'lost') {
         found.push({
-          key: `${status}_${p.id}`,
+          key: `${status}_${marketKey(p)}`,
           title: status === 'won' ? 'Tu pick ya se cumplió' : 'Tu pick ya no se cumple',
           body: `${p.label}${p.selection.kind === 'btts' ? '' : ` (lleva ${value})`}\n${teams}, ${live.clock}`,
           match: m,
         });
       } else if (playerId && lineupText(live, playerId)?.startsWith('salió')) {
-        found.push({ key: `off_${p.id}`, title: 'Tu jugador salió del partido', body: `${p.label} (lleva ${value ?? 0})\n${teams}, ${live.clock}`, match: m });
+        gone.set(playerId, [...(gone.get(playerId) || []), `${p.label} (lleva ${value ?? 0})`]);
       }
+    }
+    // One per player, however many picks they have
+    for (const [playerId, lines] of gone) {
+      found.push({ key: `off_${m.id}_${playerId}`, title: 'Tu jugador salió del partido', body: [...lines, `${teams}, ${live.clock}`].join('\n'), match: m });
     }
   }
   return found;

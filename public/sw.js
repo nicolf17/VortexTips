@@ -2,6 +2,15 @@
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
 
+// The page looks here so as not to repeat inside the app what has already arrived as a notification
+const RECEIVED = 'vortextips-received';
+async function noteReceived(tag) {
+  const cache = await caches.open(RECEIVED);
+  await cache.put(`/received/${encodeURIComponent(tag)}`, new Response(''));
+  const known = await cache.keys();
+  await Promise.all(known.slice(0, -100).map((request) => cache.delete(request)));
+}
+
 self.addEventListener('push', (event) => {
   let alert = {};
   try {
@@ -9,6 +18,7 @@ self.addEventListener('push', (event) => {
   } catch {
     // An alert must be shown even if its text cannot be read
   }
+  if (alert.tag) event.waitUntil(noteReceived(alert.tag).catch(() => undefined));
   event.waitUntil(
     self.registration.showNotification(alert.title || 'VortexTips', {
       body: alert.body || 'Hay novedades en un partido que sigues.',

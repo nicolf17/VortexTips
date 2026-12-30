@@ -1,6 +1,6 @@
 import { Router, type Request, type Response } from 'express';
 import { accountOf, deleteData, googleClientId, signIn, signOut, syncItems } from './accountService.ts';
-import { forgetDevice, hasPush, isClock, pushKey, runClock, saveDevice, sendTest } from './pushService.ts';
+import { forgetDevice, hasPush, isClock, markSeen, pushKey, runClock, saveDevice, sendTest } from './pushService.ts';
 
 export const accountRoutes = Router();
 
@@ -53,7 +53,15 @@ accountRoutes.post('/api/account/delete-data', withAccount('Delete data', async 
 accountRoutes.post('/api/push/device', handle('Device', async (req, res) => {
   if (!hasPush) return res.status(404).json({ error: 'Avisos no configurados.' });
   const account = await accountOf(req);
-  if (!(await saveDevice(req.body?.subscription, req.body?.tracked, account?.sub ?? null))) return res.status(400).json({ error: 'Dispositivo no válido.' });
+  if (!(await saveDevice(req.body?.subscription, req.body?.tracked, account?.sub ?? null, req.body?.deviceId))) return res.status(400).json({ error: 'Dispositivo no válido.' });
+  res.json({ success: true });
+}));
+
+accountRoutes.post('/api/push/seen', handle('Seen alerts', async (req, res) => {
+  const { endpoint, keys } = req.body || {};
+  const isValid = typeof endpoint === 'string' && Array.isArray(keys) && keys.length > 0 && keys.length <= 50 && keys.every((k) => typeof k === 'string' && k.length < 300);
+  if (!isValid) return res.status(400).json({ error: 'Datos no válidos.' });
+  if (hasPush) await markSeen(endpoint, keys);
   res.json({ success: true });
 }));
 

@@ -4,13 +4,14 @@ import type { LiveMatch } from '../types/live';
 import { fetchLive, requestPushTest } from '../services/api';
 import { Alert, alertsOf, buildTracked, FollowedMatch, FollowedPlayer, isInWindow, startOf, TrackedMatch } from './alerts';
 import { formatColombia12h } from './dateUtils';
-import { canPush, needsHomeScreen, saveTracked, subscribe } from './push';
+import { canPush, needsHomeScreen, receivedAlerts, saveTracked, subscribe, tellSeen } from './push';
 import { useRefresh } from './useData';
 import { LIVE_MS } from './useLiveMatch';
 import type { PickMatch } from './usePicks';
 
 const STORAGE_KEY = 'vortextips_followed';
 const SENT_KEY = 'vortextips_alerts_sent';
+const PUSH_KEY = 'vortextips_has_push';
 const KEEP_MS = 60 * 24 * 3600 * 1000;
 const read = <T,>(key: string): T[] => {
   try {
@@ -66,8 +67,8 @@ export function useTrackingState(picks: SavedPick[], onOpen: (m: TrackedMatch) =
 
   const tracked = useMemo(() => buildTracked(followed, picks), [followed, picks]);
 
-  const latest = useRef({ tracked, live, onOpen, device });
-  latest.current = { tracked, live, onOpen, device };
+  const latest = useRef({ tracked, live, onOpen });
+  latest.current = { tracked, live, onOpen };
 
   // It keeps going with the tab in the background: that is when an alert is useful
   const isLoading = useRef(false);
@@ -95,13 +96,25 @@ export function useTrackingState(picks: SavedPick[], onOpen: (m: TrackedMatch) =
   useEffect(() => {
     const fresh = tracked.flatMap((m) => (live[m.id] ? alertsOf(m, live[m.id]) : [])).filter((a) => !sent.current.has(a.key));
     if (fresh.length === 0) return;
-    for (const a of fresh) {
-      sent.current.add(a.key);
-      // With a device registered, the server is the one that writes to it
-      if (!latest.current.device && !document.hasFocus()) showSystemAlert(a, () => latest.current.onOpen(a.match));
+    const isLooking = document.visibilityState === 'visible' && document.hasFocus();
+    // Remembered from the last time, because registering the device takes a while after opening the app
+    const hasPush = read<boolean>(PUSH_KEY).length > 0 && currentPermission() === 'granted';
+    if (hasPush && !isLooking) return; // the server is the one that writes to it
+    for (const a of fresh) sent.current.add(a.key);
+    const known = read<string>(SENT_KEY); // another tab may have shown it
+    write(SENT_KEY, [...new Set([...known, ...sent.current])].slice(-300));
+    const unseen = fresh.filter((a) => !known.includes(a.key));
+    const show = (alerts: Alert[]) => alerts.length > 0 && setToasts((prev) => [...prev, ...alerts].slice(-4));
+    if (!hasPush) {
+      if (!isLooking) unseen.forEach((a) => showSystemAlert(a, () => latest.current.onOpen(a.match)));
+      show(unseen);
+      return;
     }
-    write(SENT_KEY, [...sent.current].slice(-300));
-    setToasts((prev) => [...prev, ...fresh].slice(-4));
+    receivedAlerts().then((received) => {
+      const news = unseen.filter((a) => !received.has(a.key));
+      show(news);
+      if (news.length) tellSeen(news.map((a) => a.key)).catch((e) => console.error('Seen alerts not noted:', e));
+    });
   }, [live, tracked]);
 
   const askPermission = async () => {
@@ -133,10 +146,14 @@ export function useTrackingState(picks: SavedPick[], onOpen: (m: TrackedMatch) =
     },
     /** Keeps this device registered with what it follows. It is not when permission or the server are missing. */
     connectDevice: async (pushKey: string | null) => {
-      if (!pushKey || currentPermission() !== 'granted' || !canPush()) return setDevice(null);
+      if (!pushKey || currentPermission() !== 'granted' || !canPush()) {
+        write(PUSH_KEY, []);
+        return setDevice(null);
+      }
       try {
         const subscription = await subscribe(pushKey);
         await saveTracked(subscription, latest.current.tracked);
+        write(PUSH_KEY, [true]);
         setDevice(subscription);
       } catch (e) {
         console.error('Device not registered for alerts:', e);
