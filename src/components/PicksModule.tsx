@@ -28,10 +28,9 @@ function summarize(picks: SavedPick[]) {
   const withOdd = decided.filter((p) => p.odd);
   const needed = average(withOdd.map((p) => 100 / p.odd!));
   const wonWithOdd = withOdd.filter((p) => p.status === 'WON').length;
-  const staked = withOdd.filter((p) => p.stake);
-  const amount = staked.reduce((s, p) => s + p.stake!, 0);
-  const profit = staked.reduce((s, p) => s + (p.status === 'WON' ? p.stake! * (p.odd! - 1) : -p.stake!), 0);
-  return { decided: decided.length, won, needed, withOdd: withOdd.length, wonWithOdd, amount, profit };
+  // One unit on each pick, like the history of the app
+  const profit = withOdd.reduce((sum, p) => sum + (p.status === 'WON' ? p.odd! - 1 : -1), 0);
+  return { decided: decided.length, won, needed, withOdd: withOdd.length, wonWithOdd, profit };
 }
 
 export const Tile: React.FC<{ label: string; value: string; note: string }> = ({ label, value, note }) => (
@@ -83,9 +82,9 @@ export const PicksModule: React.FC<{ store: PicksStore; onOpenMatches: () => voi
               note={s.needed === null ? 'Falta un resultado con cuota' : `Llevas ${Math.round((s.wonWithOdd / s.withOdd) * 100)}% en ${s.withOdd} con cuota`}
             />
             <Tile
-              label="Balance"
-              value={s.amount ? money(s.profit) : NOT_AVAILABLE}
-              note={s.amount ? `${money((s.profit / s.amount) * 100)}% de lo apostado` : 'Falta un resultado con cuota y valor apostado'}
+              label="Balance apostando 1 a cada pick"
+              value={s.withOdd ? `${money(s.profit)} unidades` : NOT_AVAILABLE}
+              note={s.withOdd ? `${money((s.profit / s.withOdd) * 100)}% de lo apostado` : 'Falta un resultado con cuota'}
             />
           </div>
           {sources.length > 0 && (
