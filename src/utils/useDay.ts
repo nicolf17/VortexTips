@@ -4,7 +4,8 @@ import { fetchDayGames, fetchDayMatches, fetchDayTrends, fetchNbaDayPicks } from
 import { hasKickedOff } from './dateUtils';
 import { IN_PLAY_MS, PICKS_MS, QUIET_MS, useData } from './useData';
 
-const now = <T>(data: T) => ({ data, at: Date.now() });
+/** As old as its oldest odds. */
+const dated = <T extends { updatedAt?: number | null }>(data: T) => ({ data, at: data.updatedAt ?? Date.now() });
 const HOUR = 3600 * 1000; // older picks come with odds that may have moved
 const picksOptions = { everyMs: () => PICKS_MS, maxAgeMs: HOUR, isPartial: (d: { isPartial?: boolean }) => Boolean(d.isPartial) };
 
@@ -23,7 +24,7 @@ export const useDayGames = (dateKey: string) =>
 
 /** null while there is nothing to review. */
 export const useDayTrends = (dateKey: string | null) =>
-  useData(dateKey && `trends_${dateKey}`, () => fetchDayTrends(dateKey!).then(now), picksOptions);
+  useData(dateKey && `trends_${dateKey}`, () => fetchDayTrends(dateKey!).then(dated), picksOptions);
 
 export const useNbaDayPicks = (dateKey: string | null) =>
-  useData(dateKey && `nbapicks_${dateKey}`, () => fetchNbaDayPicks(dateKey!).then(now), picksOptions);
+  useData(dateKey && `nbapicks_${dateKey}`, () => fetchNbaDayPicks(dateKey!).then(dated), picksOptions);

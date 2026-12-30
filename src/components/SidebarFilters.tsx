@@ -28,7 +28,7 @@ export const SidebarFilters: React.FC<SidebarFiltersProps> = ({
     <aside className="w-full lg:w-64 shrink-0 space-y-6 bg-[#131b2a] p-4 rounded-2xl border border-slate-750">
       {/* Estado del Partido */}
       <div>
-        <h3 className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-2.5 px-2">
+        <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2.5 px-2">
           Estado del Partido
         </h3>
         <div className="space-y-1">
@@ -42,7 +42,7 @@ export const SidebarFilters: React.FC<SidebarFiltersProps> = ({
             }`}
           >
             <span>Todos</span>
-            <span className="font-mono text-slate-400 text-[11px]">{counts.all}</span>
+            <span className="font-mono text-slate-400 text-xs">{counts.all}</span>
           </button>
 
           {/* En directo */}
@@ -58,7 +58,7 @@ export const SidebarFilters: React.FC<SidebarFiltersProps> = ({
               <span className="h-2 w-2 rounded-full bg-emerald-400 animate-live-dot" />
               <span>En directo</span>
             </span>
-            <span className="font-mono text-emerald-300 text-[11px] font-bold">{counts.live}</span>
+            <span className="font-mono text-emerald-300 text-xs font-bold">{counts.live}</span>
           </button>
 
           {/* Próximos */}
@@ -71,7 +71,7 @@ export const SidebarFilters: React.FC<SidebarFiltersProps> = ({
             }`}
           >
             <span>Próximos</span>
-            <span className="font-mono text-slate-400 text-[11px]">{counts.scheduled}</span>
+            <span className="font-mono text-slate-400 text-xs">{counts.scheduled}</span>
           </button>
 
           {/* Finalizados */}
@@ -84,14 +84,14 @@ export const SidebarFilters: React.FC<SidebarFiltersProps> = ({
             }`}
           >
             <span>Finalizados</span>
-            <span className="font-mono text-slate-400 text-[11px]">{counts.finished}</span>
+            <span className="font-mono text-slate-400 text-xs">{counts.finished}</span>
           </button>
         </div>
       </div>
 
       {/* Filtrar por Competición */}
       <div>
-        <h3 className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-2.5 px-2">
+        <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2.5 px-2">
           Filtrar por Competición
         </h3>
         <div className="space-y-1">
@@ -111,7 +111,7 @@ export const SidebarFilters: React.FC<SidebarFiltersProps> = ({
                   <span className="text-sm shrink-0">{comp.icon}</span>
                   <span className="truncate">{comp.name}</span>
                 </div>
-                <span className="font-mono text-slate-500 text-[11px] shrink-0">
+                <span className="font-mono text-slate-500 text-xs shrink-0">
                   {comp.id === 'ALL' ? counts.all : (countsByLeague[comp.id] || 0)}
                 </span>
               </button>

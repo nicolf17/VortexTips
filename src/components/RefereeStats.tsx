@@ -37,7 +37,7 @@ export const RefereeStats: React.FC<{ leagueSlug: string; assigned?: string }> =
         <dl className="grid grid-cols-2 gap-3 text-center max-w-sm">
           {[['Amarillas por partido', tiles.yellowAvg], ['Faltas por partido', tiles.foulsAvg]].map(([label, value]) => (
             <div key={String(label)} className="bg-[#121c2d] p-3 rounded-xl border border-slate-750">
-              <dt className="text-[11px] text-slate-400">{label}</dt>
+              <dt className="text-xs text-slate-400">{label}</dt>
               <dd className="text-lg font-bold text-white mt-0.5">{formatStat(value as number | null)}</dd>
             </div>
           ))}
@@ -48,7 +48,7 @@ export const RefereeStats: React.FC<{ leagueSlug: string; assigned?: string }> =
       ) : (
         <div className="overflow-x-auto max-h-96 overflow-y-auto">
           <table className="w-full text-xs text-center">
-            <thead className="text-[11px] text-slate-400 sticky top-0 bg-[#182337]">
+            <thead className="text-xs text-slate-400 sticky top-0 bg-[#182337]">
               <tr>
                 <th className="p-2 text-left font-semibold">Árbitro</th>
                 <th className="p-2 font-semibold">Partidos</th>
@@ -69,7 +69,7 @@ export const RefereeStats: React.FC<{ leagueSlug: string; assigned?: string }> =
           </table>
         </div>
       )}
-      <p className="text-[11px] text-slate-400">
+      <p className="text-xs text-slate-400">
         {data.referees.length > 0 &&
           `La tabla de árbitros cubre del ${date(data.refereesFrom)} al ${date(data.refereesTo)}, los últimos partidos donde ESPN publicó el árbitro. `}
         Con menos de 5 partidos, un promedio dice poco.

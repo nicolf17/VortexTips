@@ -73,7 +73,7 @@ export const NbaAnalysis: React.FC<{ data: NbaGameData; date: string; match: Pic
           <Sparkles className="w-4 h-4 text-sky-400" /> Análisis con IA
         </h4>
         {!isLoading && !isAi && (
-          <button type="button" onClick={() => setAttempt(attempt + 1)} className="px-3 py-1.5 bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold rounded-lg cursor-pointer">
+          <button type="button" onClick={() => setAttempt(attempt + 1)} className="px-3 py-1.5 bg-sky-700 hover:bg-sky-600 text-white text-xs font-bold rounded-lg cursor-pointer">
             Reintentar
           </button>
         )}
@@ -127,7 +127,7 @@ export const NbaAnalysis: React.FC<{ data: NbaGameData; date: string; match: Pic
           </ul>
         </>
       )}
-      <p className="text-[11px] text-slate-400">
+      <p className="text-xs text-slate-400">
         Sobre los últimos 10 partidos de cada equipo. Que algo se haya cumplido antes no garantiza que se repita.
       </p>
     </section>

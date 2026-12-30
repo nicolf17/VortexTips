@@ -1,9 +1,14 @@
 // Alerts with the app closed: a clock (QStash) calls the server every two minutes, and it writes to each device.
 import { createHash, randomBytes, timingSafeEqual } from 'crypto';
 import webpush, { type PushSubscription } from 'web-push';
-import { alertsOf, buildTracked, isInWindow, type Alert, type TrackedMatch } from '../src/utils/alerts.ts';
+import { alertsOf, buildTracked, isInWindow, startOf, type Alert, type TrackedMatch, marketKey } from '../src/utils/alerts.ts';
 import type { LiveMatch } from '../src/types/live.ts';
-import { savedDataOf } from './accountService.ts';
+import type { PickStatus, SavedPick } from '../src/types/football.ts';
+import { settleNba } from '../src/utils/nba.ts';
+import { settlePick } from '../src/utils/trends.ts';
+import { savedDataOf, settlePicks } from './accountService.ts';
+import { fetchRecord } from './historyService.ts';
+import { fetchNbaRecord } from './nbaService.ts';
 import { fetchLiveMatch } from './liveService.ts';
 import { hasStore, once, redis, toEntries } from './store.ts';
 
@@ -40,11 +45,14 @@ export async function isClock(authorization: string | undefined): Promise<boolea
   return timingSafeEqual(given, expected);
 }
 
-/** Starts the clock the first time somebody asks for alerts. */
-async function ensureClock() {
+let isClockOn = false;
+/** Starts the clock the first time somebody asks for alerts or for the picks of the day. */
+export async function ensureClock() {
+  if (isClockOn || !hasPush) return;
   const wanted = `${SITE} ${EVERY}`;
   const [current] = await redis(['GET', 'clock']);
-  if (current === wanted) return;
+  isClockOn = current === wanted;
+  if (isClockOn) return;
   const res = await fetch(`${CLOCK_URL}/v2/schedules/${SITE}/api/push/tick`, {
     method: 'POST',
     headers: {
@@ -128,6 +136,71 @@ export async function sendTest(endpoint: string): Promise<boolean> {
   });
 }
 
+const MINUTE = 60 * 1000;
+const NOT_OVER_MS = 105 * MINUTE; // no match ends sooner
+const GIVE_UP_MS = 3 * 24 * 60 * MINUTE; // the user is asked to mark it
+const MAX_RESULTS = 10;
+const TITLES: Record<Exclude<PickStatus, 'PENDING'>, string> = { WON: 'Pick ganado', LOST: 'Pick perdido', VOID: 'Pick anulado' };
+
+interface Waiting {
+  id: string;
+  device: Device;
+  /** Everything it follows, whenever it is played. */
+  all: TrackedMatch[];
+}
+
+/** Looks for the results of the finished matches with pending picks, saves them in the accounts and tells the devices. */
+async function settleFinished(waiting: Waiting[]): Promise<number> {
+  const elapsed = (m: TrackedMatch) => Date.now() - (startOf(m) ?? Date.now());
+  const over = waiting.map((w) => ({ ...w, all: w.all.filter((m) => isTracked(m) && m.picks.length && elapsed(m) > NOT_OVER_MS && elapsed(m) < GIVE_UP_MS) }));
+  const matches = [...new Map(over.flatMap((w) => w.all.map((m) => [m.id, m] as const))).values()].slice(0, 30);
+  if (matches.length === 0) return 0;
+  // Asked every ten minutes at first, and less often when the result takes long to be published
+  const isTurn = await redis(...matches.map((m) => ['SET', `result:${m.id}`, 1, 'NX', 'EX', elapsed(m) < 6 * 60 * MINUTE ? 600 : 7200]));
+  const due = matches.filter((_, i) => isTurn[i]).slice(0, MAX_RESULTS);
+
+  const settle = new Map<string, (p: SavedPick) => PickStatus | null>();
+  await Promise.all(
+    due.map(async ({ id, leagueSlug }) => {
+      try {
+        if (leagueSlug === 'nba') {
+          const record = await fetchNbaRecord(id);
+          if (record) settle.set(id, (p) => (p.selection.kind === 'nba' ? settleNba(p.selection, record) : null));
+        } else {
+          const record = await fetchRecord(leagueSlug, id);
+          if (record) settle.set(id, (p) => (p.selection.kind === 'nba' ? null : settlePick(p.selection, record)));
+        }
+      } catch (err) {
+        console.error(`Result of ${id} not loaded:`, String(err));
+      }
+    })
+  );
+
+  const accounts = new Map<string, Map<string, PickStatus>>();
+  const news = over.flatMap(({ id, device, all }) =>
+    all.flatMap((m) => m.picks.flatMap((pick) => {
+      const status = settle.get(m.id)?.(pick);
+      if (!status || status === 'PENDING') return [];
+      if (device.sub) accounts.set(device.sub, (accounts.get(device.sub) || new Map()).set(pick.id, status));
+      return [{ id, device, m, pick, status }];
+    }))
+  );
+  await Promise.all([...accounts].map(([sub, results]) =>
+    settlePicks(sub, results).catch((err) => console.error('Results not saved in an account:', String(err)))
+  ));
+  let sent = 0;
+  for (const { id, device, m, pick, status } of news) {
+    // The same key as the alert during the match: nobody is told twice
+    const key = `${status.toLowerCase()}_${marketKey(pick)}`;
+    const [isNew] = await redis(['SADD', `sent:${id}`, key], ['EXPIRE', `sent:${id}`, SENT_SECONDS]);
+    if (!isNew) continue;
+    const isSent = await send(device.subscription, messageOf({ key, title: TITLES[status], body: `${pick.label}\n${m.homeName} vs ${m.awayName}`, match: m }));
+    if (isSent) sent++;
+    else await redis(['SREM', `sent:${id}`, key]);
+  }
+  return sent;
+}
+
 const messageOf = (a: Alert) => ({ title: a.title, body: a.body, tag: a.key, url: `/?ver=${a.match.leagueSlug}:${a.match.id}:${a.match.dateKey}` });
 
 /** One round: looks at the matches somebody is waiting for and tells each device what is new. */
@@ -138,9 +211,10 @@ export async function runClock(): Promise<{ devices: number; matches: number; se
     const { followed, picks } = await savedDataOf(sub);
     users.set(sub, buildTracked(followed, picks));
   }
-  const waiting = devices.map(([id, device]) => ({
-    id, device, matches: ((device.sub ? users.get(device.sub) : device.tracked) || []).filter((m) => isTracked(m) && isInWindow(m)),
-  }));
+  const waiting = devices.map(([id, device]) => {
+    const all = (device.sub ? users.get(device.sub) : device.tracked) || [];
+    return { id, device, all, matches: all.filter((m) => isTracked(m) && isInWindow(m)) };
+  });
   const wanted = new Map(waiting.flatMap((w) => w.matches.map((m) => [m.id, m] as const)));
   const ids = [...wanted.keys()];
   const over = ids.length ? (await redis(['MGET', ...ids.map((id) => `over:${id}`)]))[0] : [];
@@ -179,5 +253,9 @@ export async function runClock(): Promise<{ devices: number; matches: number; se
   );
   const ended = [...live.values()].filter((m) => m.state === 'post').map((m) => ['SET', `over:${m.id}`, 1, 'EX', 2 * 24 * 3600]);
   await redis(...ended);
+  sent += await settleFinished(waiting).catch((err) => {
+    console.error('Results not checked:', String(err));
+    return 0;
+  });
   return { devices: devices.length, matches: due.length, sent };
 }

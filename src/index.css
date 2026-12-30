@@ -4,6 +4,8 @@
 @theme {
   --color-slate-750: #27354b;
   --color-slate-850: #172135;
+  /* The page uses 14.5px, which left the small text under 11px */
+  --text-xs: 12px;
 }
 
 @layer base {
@@ -36,6 +38,11 @@
   code, pre, .font-mono {
     font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     font-variant-numeric: tabular-nums;
+  }
+
+  /* Comfortable to touch */
+  button, select, [role='button'] {
+    min-height: 34px;
   }
 
   /* High contrast numbers for stats and odds */
@@ -73,6 +80,15 @@
   background-color: #0c213d;
   border: 1px solid #0284c7;
   color: #7dd3fc;
+}
+
+/* Rows that slide sideways: the cut off item already tells there is more */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 /* Custom modern scrollbar */

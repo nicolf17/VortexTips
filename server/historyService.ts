@@ -6,6 +6,7 @@ import type {
 import { average } from '../src/utils/trends.ts';
 import { espnJson, type Lane } from './espnClient.ts';
 import { CACHE_DIR, createRecords, readSaved, writeSaved } from './recordStore.ts';
+import { readShared, writeShared } from './sharedCache.ts';
 import { translateTeamName } from './espnService.ts';
 
 const SITE = 'https://site.api.espn.com/apis/site/v2/sports/soccer';
@@ -134,13 +135,14 @@ function cachedList<T>(key: string, load: () => Promise<T>): Promise<T> {
   if (cached && Date.now() - cached.timestamp < LIST_CACHE_MS) return Promise.resolve(cached.data as T);
   const pending = loadingLists.get(key);
   if (pending) return pending;
-  const request = load()
-    .then((data) => {
-      lists.set(key, { data, timestamp: Date.now() });
-      saveListsSoon();
-      return data;
-    })
-    .finally(() => loadingLists.delete(key));
+  const request = (async () => {
+    const saved = await readShared<{ data: T; timestamp: number }>(`list:${key}`);
+    const list = saved || { data: await load(), timestamp: Date.now() };
+    lists.set(key, list);
+    saveListsSoon();
+    if (!saved) await writeShared(`list:${key}`, list, LIST_CACHE_MS / 1000);
+    return list.data;
+  })().finally(() => loadingLists.delete(key));
   loadingLists.set(key, request);
   return request;
 }

@@ -64,7 +64,7 @@ export const PicksModule: React.FC<{ store: PicksStore; onOpenMatches: () => voi
       {picks.length === 0 ? (
         <div className="p-8 rounded-2xl bg-[#111D30] border border-slate-750 text-center text-sm text-slate-300 space-y-3">
           <p>Aún no guardas picks. Abre un partido por jugar y toca “Guardar pick” en Tendencias.</p>
-          <button type="button" onClick={onOpenMatches} className="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs cursor-pointer">
+          <button type="button" onClick={onOpenMatches} className="px-4 py-2 rounded-xl bg-sky-700 hover:bg-sky-600 text-white font-bold text-xs cursor-pointer">
             Ver partidos
           </button>
         </div>

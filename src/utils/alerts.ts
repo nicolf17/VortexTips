@@ -56,7 +56,7 @@ export function isInWindow(m: TrackedMatch, hoursAfter = 6): boolean {
 }
 
 /** The same market saved twice, for example on two devices, is one alert. */
-const marketKey = (p: SavedPick) => `${p.matchId}_${Object.values(p.selection).join('_')}`;
+export const marketKey = (p: SavedPick) => `${p.matchId}_${Object.values(p.selection).join('_')}`;
 
 export function alertsOf(m: TrackedMatch, live: LiveMatch): Alert[] {
   const teams = `${m.homeName} vs ${m.awayName}`;

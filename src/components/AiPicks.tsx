@@ -68,7 +68,7 @@ export const AiPicks: React.FC<{ match: Match; trends: MatchTrends; store: Picks
           <button
             type="button"
             onClick={() => setAttempt(attempt + 1)}
-            className="px-3 py-1.5 bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold rounded-lg cursor-pointer"
+            className="px-3 py-1.5 bg-sky-700 hover:bg-sky-600 text-white text-xs font-bold rounded-lg cursor-pointer"
           >
             Reintentar
           </button>
@@ -108,7 +108,7 @@ export const AiPicks: React.FC<{ match: Match; trends: MatchTrends; store: Picks
               </li>
             ))}
           </ul>
-          <p className="text-[11px] text-slate-400">
+          <p className="text-xs text-slate-400">
             Sobre los últimos 10 partidos de cada equipo. Que algo se haya cumplido antes no garantiza que se repita.
           </p>
         </>

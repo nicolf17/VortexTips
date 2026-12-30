@@ -8,7 +8,7 @@ import { getLeagueMeta } from '../utils/leagueUtils';
 import { pairColors } from '../utils/teamColors';
 import { nbaPickMatch, PickMatch, PicksStore } from '../utils/usePicks';
 import { CandidateFacts } from './AiPicks';
-import { chartOf, Estimate, noPlayerOdds, Order, OrderSwitch, RULE } from './FeaturedParts';
+import { chartOf, Estimate, noPlayerOdds, oddsTime, Order, OrderSwitch, RULE } from './FeaturedParts';
 import { NbaGamePage } from './NbaGamePage';
 import { PickHistory } from './PickHistory';
 import { PickCase } from './PickCase';
@@ -221,7 +221,7 @@ export const BestOfDayModule: React.FC<{ store: PicksStore; onOpenMatch: (m: Mat
       {failed.map((f) => (
         <div key={f.id} role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#141f33] px-4 py-3 text-sm text-amber-200">
           <span>No se pudo revisar {NAMES[f.id]}: {f.message}</span>
-          <button type="button" onClick={() => retry(f.id)} className="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold cursor-pointer">Reintentar</button>
+          <button type="button" onClick={() => retry(f.id)} className="px-3 py-1.5 rounded-lg bg-sky-700 hover:bg-sky-600 text-white text-xs font-bold cursor-pointer">Reintentar</button>
         </div>
       ))}
       {partial.length > 0 && (
@@ -242,8 +242,9 @@ export const BestOfDayModule: React.FC<{ store: PicksStore; onOpenMatch: (m: Mat
           {shown.map((i) => <PickCard key={i.id} item={i} store={store} />)}
         </ul>
       )}
-      <p className="text-[11px] text-slate-400">
+      <p className="text-xs text-slate-400">
         {reviews.length > 0 && `Partidos revisados: ${reviews.join(' y ')}. `}
+        {oddsTime(Math.min(...[trends, nbaPicks].flatMap((s) => s.data?.updatedAt || [])) || null)}
         El estimado mezcla los últimos 10 partidos con lo que dice la cuota; el EV es la ganancia media esperada si fuera exacto: no es
         seguro. Cuotas de DraftKings (vía ESPN): compáralas con las de tu casa.
       </p>

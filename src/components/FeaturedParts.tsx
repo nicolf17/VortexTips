@@ -39,6 +39,10 @@ export const OrderSwitch: React.FC<{ value: Order; onChange: (o: Order) => void 
   </div>
 );
 
+/** When the oldest odds on screen were read. */
+export const oddsTime = (at?: number | null): string =>
+  at ? `Cuotas leídas a las ${new Date(at).toLocaleTimeString('es-CO', { timeZone: 'America/Bogota', hour: 'numeric', minute: '2-digit' })}. ` : '';
+
 /** Which picks are shown in each order. */
 export const RULE: Record<Order, string> = {
   value: 'más de 60% estimado y valor a favor', likely: 'más de 70% estimado y valor a favor',

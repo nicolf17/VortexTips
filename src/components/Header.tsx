@@ -53,7 +53,7 @@ export const Header: React.FC<HeaderProps> = ({
                 VORTEXTIPS
               </span>
             </div>
-            <p className="text-[11px] text-slate-400 font-medium hidden sm:block whitespace-nowrap">
+            <p className="text-xs text-slate-400 font-medium hidden sm:block whitespace-nowrap">
               Partidos, cuotas y estadísticas
             </p>
           </div>
@@ -87,7 +87,7 @@ export const Header: React.FC<HeaderProps> = ({
             <span className="inline-block w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
             <CountryFlag country="Colombia" className="w-4 h-2.5" />
             <span className="whitespace-nowrap">{todayInfo.fullDate}</span>
-            <span className="text-slate-600">|</span>
+            <span aria-hidden="true" className="w-px h-3 bg-slate-600" />
             <span className="font-mono text-white font-semibold whitespace-nowrap">{cotTime}</span>
           </div>
 
@@ -110,7 +110,7 @@ export const Header: React.FC<HeaderProps> = ({
           >
             <Search className="w-3.5 h-3.5 text-slate-400" />
             <span>Buscar partido</span>
-            <kbd className="hidden lg:inline-block px-1.5 py-0.5 text-[11px] bg-slate-850 border border-slate-700 rounded text-slate-400 font-mono">
+            <kbd className="hidden lg:inline-block px-1.5 py-0.5 text-xs bg-slate-850 border border-slate-700 rounded text-slate-400 font-mono">
               {/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K'}
             </kbd>
           </button>
@@ -120,7 +120,7 @@ export const Header: React.FC<HeaderProps> = ({
               type="button"
               onClick={account.onOpen}
               aria-label={account.user ? `Tu cuenta: ${account.user.name}` : 'Iniciar sesión'}
-              className={account.user ? 'rounded-full cursor-pointer shrink-0' : 'px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold cursor-pointer shrink-0'}
+              className={account.user ? 'rounded-full cursor-pointer shrink-0' : 'px-3 py-1.5 rounded-lg bg-sky-700 hover:bg-sky-600 text-white text-xs font-bold cursor-pointer shrink-0'}
             >
               {account.user ? <Avatar name={account.user.name} picture={account.user.picture} /> : 'Entrar'}
             </button>

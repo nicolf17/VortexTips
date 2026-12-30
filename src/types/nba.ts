@@ -149,6 +149,8 @@ export interface NbaDayPicks {
   withoutPlayerOdds?: number;
   /** There are matches left to review: ask again. */
   isPartial?: boolean;
+  /** When the oldest odds in use were read; null when there are none. */
+  updatedAt?: number | null;
 }
 
 export type VerdictId = 'winner' | 'handicap' | 'total';

@@ -2,6 +2,7 @@
 import { randomBytes } from 'crypto';
 import type { Request, Response } from 'express';
 import { OAuth2Client } from 'google-auth-library';
+import type { PickStatus, SavedPick } from '../src/types/football.ts';
 import { applyItems, type SavedData, type SyncItem, type SyncItems } from '../src/utils/sync.ts';
 import { hasStore, redis, toEntries } from './store.ts';
 
@@ -82,5 +83,15 @@ export async function syncItems(sub: string, incoming: unknown): Promise<SyncIte
 
 export const savedDataOf = async (sub: string): Promise<SavedData> =>
   applyItems({ picks: [], followed: [], leagues: [] }, await storedItems(sub));
+
+/** Writes the results of some pending picks. A change the user makes meanwhile is newer, so it wins. */
+export async function settlePicks(sub: string, results: Map<string, PickStatus>) {
+  const changes = Object.entries(await storedItems(sub)).flatMap(([key, item]): [string, SyncItem][] => {
+    const pick = item.v as SavedPick | null;
+    const status = key.startsWith('p:') && pick?.status === 'PENDING' && results.get(pick.id);
+    return status ? [[key, { v: { ...pick, status, note: undefined }, t: item.t + 1 }]] : [];
+  });
+  if (changes.length) await syncItems(sub, Object.fromEntries(changes));
+}
 
 export const deleteData = (sub: string) => redis(['DEL', `user:${sub}`]);
