@@ -37,6 +37,12 @@ export interface HistorySummary {
   profit: number | null;
 }
 
+export const HISTORY_GROUPS: { id: string; label: string; statuses: HistoryPick['status'][] }[] = [
+  { id: 'won', label: 'Ganados', statuses: ['WON'] },
+  { id: 'lost', label: 'Perdidos/Anulados', statuses: ['LOST', 'VOID'] },
+  { id: 'pending', label: 'Pendientes', statuses: ['PENDING'] },
+];
+
 export type HistoryFilter = HistorySport | 'all';
 export interface HistoryAnswer {
   /** false when there is no database, so the history is lost when the server restarts. */
@@ -44,7 +50,7 @@ export interface HistoryAnswer {
   /** First day with a pick. */
   since: string | null;
   summaries: Record<HistoryKind, Record<HistoryFilter, HistorySummary>>;
-  /** The latest ones of each kind and sport. */
+  /** The latest ones of each kind, sport and group. */
   picks: HistoryPick[];
   /** There are results left to check: ask again. */
   isPartial: boolean;
