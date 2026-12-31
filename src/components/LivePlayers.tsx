@@ -14,16 +14,20 @@ const TeamTable: React.FC<{ team: LiveTeam; name: string; live: LiveMatch; match
   const { isPlayerFollowed, togglePlayer } = useTracking();
   const isNba = live.leagueSlug === 'nba';
   const hasStarted = live.state !== 'pre';
-  const order = (p: LivePlayer) => (isNba ? -(p.stats.minutes ?? 0) : positionGroup(p.position));
-  const sorted = hasStarted ? columns.find((c) => c.id === sortBy) : undefined;
+  // In the NBA, by points until another column is chosen, and never mixing starters and bench
+  const sorted = hasStarted ? columns.find((c) => c.id === (sortBy ?? (isNba ? 'points' : null))) : undefined;
   // Without a figure they go last, also behind those who have a zero
   const figure = (p: LivePlayer) => (p.state === 'bench' ? -1 : p.stats[sorted!.id] ?? -1);
-  const groups = (sorted ? [
+  const byFigure = (a: LivePlayer, b: LivePlayer) => (sorted ? figure(b) - figure(a) || (b.stats.minutes ?? 0) - (a.stats.minutes ?? 0) : 0);
+  const groups = (isNba ? [
+    { title: 'Quinteto titular', players: team.players.filter((p) => p.starter).sort(byFigure) },
+    { title: 'Suplentes', players: team.players.filter((p) => !p.starter).sort(byFigure) },
+  ] : sorted ? [
     { title: `Por ${sorted.label.toLowerCase()}`, players: [...team.players].sort((a, b) => figure(b) - figure(a) || Number(b.starter) - Number(a.starter)) },
   ] : [
-    { title: isNba ? 'Quinteto titular' : 'Titulares', players: team.players.filter((p) => p.starter).sort((a, b) => (isNba ? 0 : order(a) - order(b))) },
+    { title: 'Titulares', players: team.players.filter((p) => p.starter).sort((a, b) => positionGroup(a.position) - positionGroup(b.position)) },
     // Those who came on first: they are the ones with numbers
-    { title: 'Suplentes', players: team.players.filter((p) => !p.starter).sort((a, b) => Number(a.state === 'bench') - Number(b.state === 'bench') || (isNba ? order(a) - order(b) : 0)) },
+    { title: 'Suplentes', players: team.players.filter((p) => !p.starter).sort((a, b) => Number(a.state === 'bench') - Number(b.state === 'bench')) },
   ]).filter((g) => g.players.length > 0);
 
   const detailOf = (p: LivePlayer) => {
@@ -45,9 +49,9 @@ const TeamTable: React.FC<{ team: LiveTeam; name: string; live: LiveMatch; match
                 <th key={c.id} scope="col" aria-sort={sorted?.id === c.id ? 'descending' : undefined} className="w-[7.6%] sm:w-9 p-0 align-bottom">
                   <button
                     type="button"
-                    title={sorted?.id === c.id ? 'Volver al orden normal' : `Ordenar por ${c.label.toLowerCase()}`}
-                    aria-label={sorted?.id === c.id ? `Quitar el orden por ${c.label.toLowerCase()}` : `Ordenar por ${c.label.toLowerCase()}, de más a menos`}
-                    onClick={() => onSort(sorted?.id === c.id ? null : c.id)}
+                    title={sortBy === c.id ? 'Volver al orden normal' : `Ordenar por ${c.label.toLowerCase()}`}
+                    aria-label={sortBy === c.id ? `Quitar el orden por ${c.label.toLowerCase()}` : `Ordenar por ${c.label.toLowerCase()}, de más a menos`}
+                    onClick={() => onSort(sortBy === c.id || (isNba && c.id === 'points') ? null : c.id)}
                     className={`w-full py-2 text-center font-semibold cursor-pointer border-b-2 ${sorted?.id === c.id ? 'text-sky-300 border-sky-400' : 'border-transparent hover:text-white'}`}
                   >
                     {c.short}
@@ -158,7 +162,7 @@ export const LivePlayers: React.FC<{ live: LiveMatch | null; hasFailed: boolean;
         <p className={box}>Jugadores de {names[side]}: {NOT_AVAILABLE.toLowerCase()}.</p>
       )}
       <p className="text-xs text-slate-400">
-        {live.state !== 'pre' && 'Toca una columna para ordenar de más a menos, y otra vez para volver a titulares y suplentes. '}
+        {live.state !== 'pre' && `Toca una columna para ordenar de más a menos, y otra vez para volver a ${isNba ? 'puntos' : 'titulares y suplentes'}. `}
         Toca la estrella para seguir a un jugador en Mis picks.{' '}
         {live.state !== 'pre' && `${columns.map((c) => `${c.short}: ${c.label.toLowerCase()}`).join(' • ')}. `}
         {live.state === 'in' && 'Se actualiza cada 20 segundos; ESPN puede ir uno o dos minutos por detrás.'}

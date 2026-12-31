@@ -62,8 +62,7 @@ export const Header: React.FC<HeaderProps> = ({
         {/* Desktop menu; small screens use MobileNav */}
         <nav className="hidden lg:flex items-center gap-1 text-sm font-semibold" aria-label="Principal">
           {[
-            { id: 'partidos', label: 'Fútbol' },
-            { id: 'nba', label: 'NBA' },
+            { id: 'partidos', label: 'Partidos' },
             { id: 'mejores', label: 'Mejores del día' },
             { id: 'picks', label: 'Mis picks' },
           ].map((item) => (

@@ -1,13 +1,11 @@
 import React, { useState } from 'react';
 import { ChevronRight, RefreshCw } from 'lucide-react';
 import { NbaGame, NbaTeam } from '../types/nba';
-import { getDynamicDaysCarousel, getTodayTabInfo } from '../utils/dateUtils';
 import { formatOdd, NOT_AVAILABLE } from '../utils/format';
 import { signed } from '../utils/nba';
 import { useDayGames } from '../utils/useDay';
 import { PicksStore } from '../utils/usePicks';
 import { DataAge } from './DataAge';
-import { NbaFeatured } from './NbaFeatured';
 import { NbaGamePage } from './NbaGamePage';
 import { ColorBand, LiveScore, Logo } from './Visuals';
 import { pairColors } from '../utils/teamColors';
@@ -61,9 +59,8 @@ const GameCard: React.FC<{ game: NbaGame; onOpen: () => void }> = ({ game, onOpe
   );
 };
 
-export const NbaModule: React.FC<{ store: PicksStore }> = ({ store }) => {
-  const days = getDynamicDaysCarousel();
-  const [dateKey, setDateKey] = useState<string>(getTodayTabInfo().dateKey);
+/** The NBA games of a day. */
+export const NbaModule: React.FC<{ dateKey: string; store: PicksStore }> = ({ dateKey, store }) => {
   const { data: games, at, isLoading, error, reload } = useDayGames(dateKey);
   const [openId, setOpenId] = useState<string | null>(null);
 
@@ -72,28 +69,6 @@ export const NbaModule: React.FC<{ store: PicksStore }> = ({ store }) => {
 
   return (
     <div className="space-y-4 w-full">
-      <div>
-        <h2 className="text-lg sm:text-xl font-bold text-white">NBA</h2>
-        <p className="text-sm text-slate-300 mt-1">Abre un partido para ver las gráficas de cada jugador, los promedios y el análisis con IA.</p>
-      </div>
-
-      <div role="group" aria-label="Día" className="flex items-center gap-2 overflow-x-auto no-scrollbar">
-        {days.map((d) => (
-          <button
-            key={d.dateKey}
-            type="button"
-            aria-pressed={d.dateKey === dateKey}
-            onClick={() => setDateKey(d.dateKey)}
-            className={`flex-1 min-w-[85px] py-2 px-2.5 rounded-xl text-center cursor-pointer ${
-              d.dateKey === dateKey ? 'bg-[#17365f] text-white' : 'bg-[#111D30] hover:bg-slate-800 text-slate-300'
-            }`}
-          >
-            <span className={`block text-xs font-bold ${d.isToday ? 'text-sky-300' : ''}`}>{d.dayName}</span>
-            <span className="block text-sm font-bold mt-0.5">{d.label}</span>
-          </button>
-        ))}
-      </div>
-
       {error && !games ? (
         <div role="alert" className="p-8 rounded-2xl bg-[#111D30] border border-amber-600/50 text-center space-y-3 text-sm text-slate-200">
           <p>{error}</p>
@@ -110,7 +85,6 @@ export const NbaModule: React.FC<{ store: PicksStore }> = ({ store }) => {
       ) : (
         <>
           <DataAge at={at} isLoading={isLoading} error={error} />
-          <NbaFeatured key={dateKey} date={dateKey} games={games} onOpen={setOpenId} store={store} />
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             {games.map((g) => <GameCard key={g.id} game={g} onOpen={() => setOpenId(g.id)} />)}
           </div>

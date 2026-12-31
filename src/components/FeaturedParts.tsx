@@ -1,10 +1,11 @@
 import React from 'react';
 import { SavedPick } from '../types/football';
+import { RESULT_GROUPS } from '../utils/history';
 
 export type Order = 'value' | 'likely';
-export const ORDERS: { id: Order; label: string; title: string }[] = [
-  { id: 'value', label: 'Mejor valor (EV)', title: 'El mejor valor del día' },
-  { id: 'likely', label: 'Más probable', title: 'Lo más probable del día' },
+const ORDERS: { id: Order; label: string }[] = [
+  { id: 'value', label: 'Mejor valor (EV)' },
+  { id: 'likely', label: 'Más probable' },
 ];
 
 /** What the mini chart needs to know about a market. */
@@ -38,6 +39,27 @@ export const OrderSwitch: React.FC<{ value: Order; onChange: (o: Order) => void 
     ))}
   </div>
 );
+
+/** Won, lost or void, and pending, each with how many there are. */
+export const ResultTabs: React.FC<{ value: string; counts: Record<string, number>; onChange: (id: string) => void }> = ({ value, counts, onChange }) => (
+  <div role="group" aria-label="Resultado" className="flex gap-1 p-1 rounded-lg bg-[#0f1725]">
+    {RESULT_GROUPS.map((g) => (
+      <button
+        key={g.id}
+        type="button"
+        aria-pressed={g.id === value}
+        onClick={() => onChange(g.id)}
+        className={`flex-auto px-2 py-1.5 rounded-md text-xs font-bold cursor-pointer ${g.id === value ? 'bg-[#17365f] text-white' : 'text-slate-400 hover:text-white'}`}
+      >
+        {g.label} ({counts[g.id]})
+      </button>
+    ))}
+  </div>
+);
+
+/** Until one is chosen, the first with picks. */
+export const shownGroup = (chosen: string | null, counts: Record<string, number>) =>
+  RESULT_GROUPS.find((g) => (chosen ? g.id === chosen : counts[g.id] > 0)) ?? RESULT_GROUPS[0];
 
 /** When the oldest odds on screen were read. */
 export const oddsTime = (at?: number | null): string =>

@@ -3,7 +3,6 @@ import { BasicMarkets, Match } from './types/football';
 import { COMPETITIONS_SIDEBAR } from './data/competitions';
 import { fetchDayMarkets, fetchLiveFootballMatches, fetchNbaGames } from './services/api';
 import { Header } from './components/Header';
-import { DayRadarBanner } from './components/DayRadarBanner';
 import { CompactLeagueMatchList } from './components/CompactLeagueMatchList';
 import { CompetitionsModal } from './components/CompetitionsModal';
 import { FlashscoreDetailModal } from './components/FlashscoreDetailModal';
@@ -53,6 +52,7 @@ export default function App() {
     window.scrollTo(0, 0);
   };
 
+  const [sport, setSport] = useState<'football' | 'nba'>('football');
   const [selectedDate, setSelectedDate] = useState<string>(todayInfo.label);
   const [selectedLeague, setSelectedLeague] = useState<string>('ALL');
   const [selectedStatus, setSelectedStatus] = useState<'ALL' | 'LIVE' | 'FAVORITES'>('ALL');
@@ -311,12 +311,14 @@ export default function App() {
   // Select league reliably from any component
   const handleSelectLeagueAction = (leagueCode: string) => {
     setSelectedLeague(leagueCode);
+    setSport('football');
     setActiveModule('partidos');
   };
 
   // Return to main menu from VortexTips logo
   const handleResetToHome = () => {
     setActiveModule('partidos');
+    setSport('football');
     setSelectedLeague('ALL');
     setSelectedStatus('ALL');
     setSearchQuery('');
@@ -413,6 +415,20 @@ export default function App() {
         {/* MODULE 1: CARTELERA DE PARTIDOS */}
         {activeModule === 'partidos' && (
           <div className="w-full min-w-0 space-y-3 sm:space-y-4 overflow-hidden">
+            <div role="group" aria-label="Deporte" className="flex gap-1 p-1 rounded-xl bg-[#0f1725] sm:max-w-xs">
+              {([['football', 'Fútbol'], ['nba', 'NBA']] as const).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={sport === id}
+                  onClick={() => setSport(id)}
+                  className={`flex-1 px-3 py-2 rounded-lg text-sm font-bold cursor-pointer ${sport === id ? 'bg-[#17365f] text-white' : 'text-slate-400 hover:text-white'}`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
             {/* Dynamic 7-Day Date Carousel */}
             <div>
               <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar">
@@ -442,14 +458,7 @@ export default function App() {
               </div>
             </div>
 
-            {/* DayRadarBanner: Strictly showing hottest real markets for the selected day */}
-            <DayRadarBanner
-              selectedDate={selectedDate}
-              onOpenMatch={openMatch}
-              matches={matches}
-              store={picks}
-            />
-
+            {sport === 'nba' ? <NbaModule key={dateKey} dateKey={dateKey} store={picks} /> : <>
             {/* Interactive Filters & Controls Bar */}
             <div className="space-y-2 sm:space-y-3">
               {/* Row 1: Competition Dropdown Trigger + Status Filters */}
@@ -654,6 +663,7 @@ export default function App() {
                 />
               )}
             </div>
+            </>}
           </div>
         )}
 
@@ -664,7 +674,6 @@ export default function App() {
 
         {activeModule === 'picks' && <PicksModule store={picks} onOpenMatches={() => handleModuleChange('partidos')} onOpenTracked={openTracked} openError={openError} isInAccount={Boolean(accountStore.account)} />}
 
-        {activeModule === 'nba' && <NbaModule store={picks} />}
         {activeModule === 'mejores' && <BestOfDayModule store={picks} onOpenMatch={openMatch} />}
       </main>
 

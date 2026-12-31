@@ -2,9 +2,9 @@ import React, { useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { fetchPickHistory } from '../services/api';
 import { formatOdd } from '../utils/format';
-import { HISTORY_GROUPS, type HistoryFilter } from '../utils/history';
+import type { HistoryFilter } from '../utils/history';
 import { useData } from '../utils/useData';
-import { Order, RULE } from './FeaturedParts';
+import { Order, ResultTabs, RULE, shownGroup } from './FeaturedParts';
 import { StatusBadge, Tile } from './PicksModule';
 
 const percent = (v: number) => `${Math.round(v * 100)}%`;
@@ -35,8 +35,7 @@ export const PickHistory: React.FC<{ order: Order; sport: HistoryFilter }> = ({ 
   const s = data.summaries[order][sport];
   const picks = data.picks.filter((p) => p.kind === order && (sport === 'all' || p.sport === sport)).sort((a, b) => b.startsAt - a.startsAt);
   const counts: Record<string, number> = { won: s.won, lost: s.decided - s.won + s.voided, pending: s.pending };
-  // Until one is chosen, the first with picks
-  const group = HISTORY_GROUPS.find((g) => (chosen ? g.id === chosen : counts[g.id] > 0)) ?? HISTORY_GROUPS[0];
+  const group = shownGroup(chosen, counts);
   const listed = picks.filter((p) => group.statuses.includes(p.status));
   if (group.id === 'pending') listed.reverse(); // the next to be played first
   return (
@@ -70,22 +69,14 @@ export const PickHistory: React.FC<{ order: Order; sport: HistoryFilter }> = ({ 
             />
           </div>
           {s.decided < ENOUGH && <p className="text-sm text-slate-300">Con menos de {ENOUGH} resultados, la suerte todavía pesa mucho.</p>}
-          <div role="group" aria-label="Resultado" className="flex gap-1 p-1 rounded-lg bg-[#0f1725]">
-            {HISTORY_GROUPS.map((g) => (
-              <button
-                key={g.id}
-                type="button"
-                aria-pressed={g.id === group.id}
-                onClick={() => {
-                  setChosen(g.id);
-                  setShown(PAGE);
-                }}
-                className={`flex-auto px-2 py-1.5 rounded-md text-xs font-bold cursor-pointer ${g.id === group.id ? 'bg-[#17365f] text-white' : 'text-slate-400 hover:text-white'}`}
-              >
-                {g.label} ({counts[g.id]})
-              </button>
-            ))}
-          </div>
+          <ResultTabs
+            value={group.id}
+            counts={counts}
+            onChange={(id) => {
+              setChosen(id);
+              setShown(PAGE);
+            }}
+          />
           {listed.length === 0 && <p className="p-6 rounded-xl bg-[#111D30] text-center text-sm text-slate-300">No hay picks en este grupo.</p>}
           <ul className="space-y-2">
             {listed.slice(0, shown).map((p) => (

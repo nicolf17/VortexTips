@@ -2,7 +2,7 @@
 // the match, and never replaced: a history that could be rewritten would prove nothing.
 import path from 'path';
 import {
-  HISTORY_GROUPS, summarizeHistory, type HistoryAnswer, type HistoryFilter, type HistoryKind, type HistoryPick,
+  RESULT_GROUPS, summarizeHistory, type HistoryAnswer, type HistoryFilter, type HistoryKind, type HistoryPick,
 } from '../src/utils/history.ts';
 import { settleNba } from '../src/utils/nba.ts';
 import { settlePick } from '../src/utils/trends.ts';
@@ -120,7 +120,7 @@ export async function fetchPickHistory(): Promise<HistoryAnswer> {
     isKept: hasStore,
     since: picks.at(-1)?.dateKey ?? null,
     summaries: { value: summaries('value'), likely: summaries('likely') },
-    picks: (['value', 'likely'] as const).flatMap((k) => (['football', 'nba'] as const).flatMap((s) => HISTORY_GROUPS.flatMap((g) => of(k, s).filter((p) => g.statuses.includes(p.status)).slice(0, LISTED)))),
+    picks: (['value', 'likely'] as const).flatMap((k) => (['football', 'nba'] as const).flatMap((s) => RESULT_GROUPS.flatMap((g) => of(k, s).filter((p) => g.statuses.includes(p.status)).slice(0, LISTED)))),
     isPartial,
   };
 }

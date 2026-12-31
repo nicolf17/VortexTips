@@ -37,7 +37,7 @@ export interface HistorySummary {
   profit: number | null;
 }
 
-export const HISTORY_GROUPS: { id: string; label: string; statuses: HistoryPick['status'][] }[] = [
+export const RESULT_GROUPS: { id: string; label: string; statuses: HistoryPick['status'][] }[] = [
   { id: 'won', label: 'Ganados', statuses: ['WON'] },
   { id: 'lost', label: 'Perdidos/Anulados', statuses: ['LOST', 'VOID'] },
   { id: 'pending', label: 'Pendientes', statuses: ['PENDING'] },

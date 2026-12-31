@@ -1,10 +1,13 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Check, Clock, Minus, Trash2, X } from 'lucide-react';
 import { PickStatus, SavedPick } from '../types/football';
 import { formatOdd, NOT_AVAILABLE } from '../utils/format';
 import { average } from '../utils/trends';
 import { PicksStore } from '../utils/usePicks';
 import { TrackedMatch } from '../utils/alerts';
+import { kickoffAt } from '../utils/dateUtils';
+import { RESULT_GROUPS } from '../utils/history';
+import { ResultTabs, shownGroup } from './FeaturedParts';
 import { TrackingPanel } from './TrackingPanel';
 
 const STATUS: Record<PickStatus, { label: string; icon: React.ReactNode; style: string }> = {
@@ -44,6 +47,12 @@ export const Tile: React.FC<{ label: string; value: string; note: string }> = ({
 export const PicksModule: React.FC<{ store: PicksStore; onOpenMatches: () => void; onOpenTracked: (m: TrackedMatch) => void; openError: string; isInAccount: boolean }> = ({ store, onOpenMatches, onOpenTracked, openError, isInAccount }) => {
   const { picks, remove, setStatus } = store;
   const s = summarize(picks);
+  const [chosen, setChosen] = useState<string | null>(null);
+  const counts = Object.fromEntries(RESULT_GROUPS.map((g) => [g.id, picks.filter((p) => g.statuses.includes(p.status)).length]));
+  const group = shownGroup(chosen, counts);
+  const startOf = (p: SavedPick) => kickoffAt(p.dateKey, p.kickoffTime) ?? 0;
+  // The latest first, but the pending ones in the order they are played
+  const listed = picks.filter((p) => group.statuses.includes(p.status)).sort((a, b) => (startOf(b) - startOf(a)) * (group.id === 'pending' ? -1 : 1));
   const sources = (['ia', 'manual'] as const)
     .map((source) => ({ source, ...summarize(picks.filter((p) => p.source === source)) }))
     .filter((x) => x.decided > 0);
@@ -93,8 +102,10 @@ export const PicksModule: React.FC<{ store: PicksStore; onOpenMatches: () => voi
               {s.decided < 50 && '. Con menos de 50 resultados, la suerte todavía pesa mucho.'}
             </p>
           )}
+          <ResultTabs value={group.id} counts={counts} onChange={setChosen} />
+          {listed.length === 0 && <p className="p-6 rounded-xl bg-[#111D30] text-center text-sm text-slate-300">No hay picks en este grupo.</p>}
           <ul className="space-y-2">
-            {picks.map((p) => {
+            {listed.map((p) => {
               return (
                 <li key={p.id} className="bg-[#111D30] rounded-xl border border-slate-750 p-4 space-y-2">
                   <div className="flex items-start justify-between gap-3">
