@@ -127,6 +127,10 @@ const NATIONAL_TEAM_TRANSLATIONS: Record<string, string> = {
   'australia': 'Australia',
 };
 
+/** The names that translateTeamName may have replaced, to look a team up in other services. */
+export const originalNames = (translated: string): string[] =>
+  [TEAM_TRANSLATIONS, NATIONAL_TEAM_TRANSLATIONS].flatMap((names) => Object.keys(names).filter((name) => names[name] === translated));
+
 export function translateTeamName(name?: string): string {
   if (!name) return '';
   const cleaned = name.trim();

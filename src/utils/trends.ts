@@ -28,7 +28,7 @@ export const PLAYER_METRICS: { id: PlayerMetric; label: string }[] = [
 
 export const NOUN: Record<TeamMetric | PlayerMetric, string> = {
   goals: 'goles', shots: 'remates', shotsOnTarget: 'remates a puerta', corners: 'córners', cards: 'amarillas',
-  fouls: 'faltas', assists: 'asistencias', foulsSuffered: 'faltas recibidas',
+  fouls: 'faltas cometidas', assists: 'asistencias', foulsSuffered: 'faltas recibidas',
 };
 
 export interface Tally {

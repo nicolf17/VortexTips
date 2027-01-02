@@ -5,7 +5,7 @@ import { kickoffAt } from '../src/utils/dateUtils.ts';
 import type { BetanoPrice, PickSelection } from '../src/types/football.ts';
 import type { NbaSelection } from '../src/types/nba.ts';
 import { fetchDayTrends } from './dayTrendsService.ts';
-import { fetchRealMatches } from './espnService.ts';
+import { fetchRealMatches, originalNames } from './espnService.ts';
 import { fetchNbaDayPicks, fetchNbaGames } from './nbaService.ts';
 import { readShared, readTable, writeRow, writeShared } from './sharedCache.ts';
 import { hasStore, redis } from './store.ts';
@@ -177,11 +177,13 @@ function likeness(a: string, b: string): number {
 
 /** The same match in the service, and whether it names the teams the other way round. Doubtful ones are left out. */
 export function findFixture(m: Wanted, fixtures: Fixture[]): { fixture: Fixture; isSwapped: boolean } | null {
+  const [homeNames, awayNames] = [m.home, m.away].map((name) => [name, ...originalNames(name)]); // the app shows some in Spanish
+  const best = (names: string[], other: string) => Math.max(...names.map((name) => likeness(name, other)));
   const found = fixtures
     .filter((f) => Math.abs(f[2] - m.startsAt) <= 30 * MINUTE)
     .flatMap((fixture) => [false, true].map((isSwapped) => {
       const [first, second] = isSwapped ? [fixture[4], fixture[3]] : [fixture[3], fixture[4]];
-      const [home, away] = [likeness(m.home, first), likeness(m.away, second)];
+      const [home, away] = [best(homeNames, first), best(awayNames, second)];
       return { fixture, isSwapped, score: Math.min(home, away) >= 0.3 ? home + away : 0 };
     }))
     .filter((c) => c.score >= 1)

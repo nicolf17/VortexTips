@@ -190,7 +190,7 @@ export function footballArgument(trends: MatchTrends, c: TrendCandidate, homeNam
       const allowed = average(rivalGames.map((g) => g[view][metric]));
       const usual = average(games.map((g) => g[view === 'own' ? 'against' : 'own'][metric]));
       if (allowed && usual && Math.abs(allowed / usual - 1) >= 0.05) {
-        f.say(allowed > usual, `${rival} ${verb} ${one(allowed)} ${NOUN[metric]} por partido, ${allowed > usual ? 'más' : 'menos'} de los ${one(usual)} habituales en los partidos de ${team}.`);
+        f.say(allowed > usual, `${rival} ${verb} ${one(allowed)} ${NOUN[metric].replace(' cometidas', '')} por partido, ${allowed > usual ? 'más' : 'menos'} de los ${one(usual)} habituales en los partidos de ${team}.`);
       }
     }
     const place = played.filter((g) => g.isHome === isHome);
