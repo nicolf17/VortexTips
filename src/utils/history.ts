@@ -4,6 +4,12 @@ import type { SavedPick } from '../types/football';
 export type HistoryKind = 'value' | 'likely';
 export type HistorySport = 'football' | 'nba';
 
+/** The last price seen in the hour before the match. line: null in yes or no markets. */
+export interface ClosingPrice {
+  line: number | null;
+  odd: number;
+}
+
 export interface HistoryPick {
   matchId: string;
   kind: HistoryKind;
@@ -21,7 +27,21 @@ export interface HistoryPick {
   odd: number;
   /** Estimated chance when it was saved, 0 to 1. */
   estimate: number;
+  /** false or missing: saved with the first formula, which estimated 8 to 10 points too much. */
+  isCorrected?: boolean;
+  close?: ClosingPrice;
   status: SavedPick['status'];
+}
+
+/** How the saved price compares with the closing one: a line that got harder or an odd that went down is a good price. */
+export function againstClose(p: Pick<HistoryPick, 'selection' | 'odd' | 'close'>): 'better' | 'same' | 'worse' | null {
+  if (!p.close) return null;
+  const s = p.selection;
+  const line = 'line' in s ? s.line : null;
+  if (line !== null && p.close.line !== null && p.close.line !== line) {
+    return p.close.line > line === !('side' in s && s.side === 'under') ? 'better' : 'worse';
+  }
+  return p.odd === p.close.odd ? 'same' : p.odd > p.close.odd ? 'better' : 'worse';
 }
 
 export interface HistorySummary {
@@ -33,6 +53,8 @@ export interface HistorySummary {
   expected: number | null;
   /** Average share of wins their odds needed, 0 to 1. */
   needed: number | null;
+  /** Finished picks by how their price compares with the closing one. */
+  close: { better: number; same: number; worse: number };
   /** Units won or lost staking one on each decided pick. */
   profit: number | null;
 }
@@ -58,6 +80,7 @@ export interface HistoryAnswer {
 
 export function summarizeHistory(picks: HistoryPick[]): HistorySummary {
   const decided = picks.filter((p) => p.status === 'WON' || p.status === 'LOST');
+  const closeCount = (result: string) => picks.filter((p) => p.status !== 'PENDING' && againstClose(p) === result).length;
   const mean = (values: number[]) => (values.length ? values.reduce((a, b) => a + b, 0) / values.length : null);
   return {
     won: decided.filter((p) => p.status === 'WON').length,
@@ -65,6 +88,7 @@ export function summarizeHistory(picks: HistoryPick[]): HistorySummary {
     voided: picks.filter((p) => p.status === 'VOID').length,
     pending: picks.filter((p) => p.status === 'PENDING').length,
     expected: mean(decided.map((p) => p.estimate)),
+    close: { better: closeCount('better'), same: closeCount('same'), worse: closeCount('worse') },
     needed: mean(decided.map((p) => 1 / p.odd)),
     profit: decided.length ? decided.reduce((sum, p) => sum + (p.status === 'WON' ? p.odd - 1 : -1), 0) : null,
   };

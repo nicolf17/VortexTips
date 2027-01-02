@@ -39,7 +39,8 @@ const latestOf = <G extends { opponent: string }>(title: string, games: G[], val
 
 function closing(c: Tally & { odd: number | null }, otherOdd: number | null): string {
   if (!c.odd) return '';
-  return `La cuota ${c.odd.toFixed(2)} necesita acertar el ${neededPercent(c.odd)}% de las veces: se cumplió en el ${percent(c)}% y, contando también lo que dice la casa, el estimado es ${Math.round(estimateChance(c, c.odd, otherOdd) * 100)}%.`;
+  const estimate = estimateChance(c, c.odd, otherOdd);
+  return `La cuota ${c.odd.toFixed(2)} necesita acertar el ${neededPercent(c.odd)}% de las veces: se cumplió en el ${percent(c)}% y, contando también lo que dice la casa, el estimado es ${Math.round(estimate * 100)}%${estimate * c.odd < 1 ? ', algo menos de lo que pide' : ''}.`;
 }
 
 // ---- NBA ----

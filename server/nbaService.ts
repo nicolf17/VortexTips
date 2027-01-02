@@ -5,11 +5,11 @@ import type {
   NbaRecordTeam, NbaTeam, NbaTeamLine,
 } from '../src/types/nba.ts';
 import { espnFresh, espnJson, type Lane } from './espnClient.ts';
-import { bestOfGame, NBA_SAMPLE } from '../src/utils/nba.ts';
+import { bestOfGame, currentNbaPrice, NBA_SAMPLE } from '../src/utils/nba.ts';
 import { toNumber } from './historyService.ts';
 import { createRecords } from './recordStore.ts';
 import { readShared, writeShared } from './sharedCache.ts';
-import { rememberPicks } from './pickHistoryService.ts';
+import { noteClosing, rememberPicks } from './pickHistoryService.ts';
 import { createReview } from './reviewService.ts';
 import { fetchProps, isCoherent, ofType, teamIdOf } from './marketsService.ts';
 
@@ -357,6 +357,9 @@ const reviewDay = createReview('NBA picks', async (g: NbaGame, date) => {
   await rememberPicks({
     matchId: g.id, sport: 'nba', leagueSlug: 'nba', league: 'NBA', homeName: g.home.name, awayName: g.away.name, dateKey: g.dateKey, startsAt: Date.parse(g.startsAt),
   }, best);
+  if (data) {
+    await noteClosing({ matchId: g.id, dateKey: g.dateKey, startsAt: Date.parse(g.startsAt) }, (s) => (s.kind === 'nba' ? currentNbaPrice(s, data) : null));
+  }
   return { best, hasPlayerOdds: Boolean(data?.playerLines.length) };
 });
 

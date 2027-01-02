@@ -20,7 +20,7 @@ export function chartOf(s: SavedPick['selection']): { line: number; side: 'over'
 export const Estimate: React.FC<{ pick: { estimate: number; ev: number } }> = ({ pick }) => (
   <span className="block text-xs text-slate-300">
     Estimado <strong className="text-white">{Math.round(pick.estimate * 100)}%</strong> • EV{' '}
-    <strong className="text-emerald-300">+{(pick.ev * 100).toFixed(1)}%</strong>
+    <strong className={pick.ev > 0 ? 'text-emerald-300' : 'text-white'}>{pick.ev > 0 ? '+' : ''}{(pick.ev * 100).toFixed(1)}%</strong>
   </span>
 );
 
@@ -67,7 +67,8 @@ export const oddsTime = (at?: number | null): string =>
 
 /** Which picks are shown in each order. */
 export const RULE: Record<Order, string> = {
-  value: 'más de 60% estimado y valor a favor', likely: 'más de 70% estimado y valor a favor',
+  value: 'un registro reciente mejor que lo que pide la cuota',
+  likely: 'un registro reciente mejor que lo que pide la cuota y alta probabilidad',
 };
 
 /** Why an NBA day may have few picks or none. */

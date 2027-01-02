@@ -245,8 +245,8 @@ export const BestOfDayModule: React.FC<{ store: PicksStore; onOpenMatch: (m: Mat
       <p className="text-xs text-slate-400">
         {reviews.length > 0 && `Partidos revisados: ${reviews.join(' y ')}. `}
         {oddsTime(Math.min(...[trends, nbaPicks].flatMap((s) => s.data?.updatedAt || [])) || null)}
-        El estimado mezcla los últimos 10 partidos con lo que dice la cuota; el EV es la ganancia media esperada si fuera exacto: no es
-        seguro. Cuotas de DraftKings (vía ESPN): compáralas con las de tu casa.
+        El estimado parte de lo que dice la cuota y se ajusta un poco con los últimos 10 partidos. El EV es la ganancia media esperada si fuera
+        exacto: si es negativo, la cuota paga algo menos de lo justo. No es seguro. Cuotas de DraftKings (vía ESPN): compáralas con las de tu casa.
       </p>
       </>}
 

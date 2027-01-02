@@ -2,7 +2,7 @@
 // the match, and never replaced: a history that could be rewritten would prove nothing.
 import path from 'path';
 import {
-  RESULT_GROUPS, summarizeHistory, type HistoryAnswer, type HistoryFilter, type HistoryKind, type HistoryPick,
+  RESULT_GROUPS, summarizeHistory, type ClosingPrice, type HistoryAnswer, type HistoryFilter, type HistoryKind, type HistoryPick,
 } from '../src/utils/history.ts';
 import { settleNba } from '../src/utils/nba.ts';
 import { settlePick } from '../src/utils/trends.ts';
@@ -44,7 +44,7 @@ export async function rememberPicks(
     const pick = best[kind];
     if (!pick?.odd) return [];
     const { selection, label, estimate, odd } = pick;
-    return [{ ...match, kind, savedAt: now, selection, label, estimate, odd, status: 'PENDING' }];
+    return [{ ...match, kind, savedAt: now, selection, label, estimate, isCorrected: true, odd, status: 'PENDING' }];
   });
   try {
     if (hasStore) {
@@ -56,6 +56,27 @@ export async function rememberPicks(
     if (isNew.length) writeSaved(FILE, [...localPicks().values()]);
   } catch (err) {
     console.error(`Picks of ${match.matchId} not added to the history:`, String(err));
+  }
+}
+
+/** In the last hour before a match, notes what its saved picks pay now: the last note is the closing price. */
+export async function noteClosing(
+  match: Pick<HistoryPick, 'matchId' | 'dateKey' | 'startsAt'>, priceOf: (s: HistoryPick['selection']) => ClosingPrice | null
+) {
+  const isNear = () => match.startsAt > Date.now() && match.startsAt - Date.now() <= HOUR;
+  if (!isNear()) return;
+  try {
+    const keys = (['value', 'likely'] as const).map((kind) => keyOf({ matchId: match.matchId, kind }));
+    const saved: (HistoryPick | undefined)[] = hasStore
+      ? (await redis(...keys.map((k) => ['HGET', hashOf(match.dateKey.slice(0, 7)), k]))).map((text) => (text ? JSON.parse(text) : undefined))
+      : keys.map((k) => localPicks().get(k));
+    const changed = saved.flatMap((p) => {
+      const close = p?.status === 'PENDING' ? priceOf(p.selection) : null;
+      return p && close && (close.odd !== p.close?.odd || close.line !== p.close?.line) ? [{ ...p, close }] : [];
+    });
+    if (isNear()) await savePicks(changed);
+  } catch (err) {
+    console.error(`Closing price of ${match.matchId} not noted:`, String(err));
   }
 }
 

@@ -5,7 +5,8 @@ import type {
 } from '../types/nba';
 import type { PickStatus } from '../types/football';
 import { nbaArgument } from './argument';
-import { average, estimateChance, isWorthShowing, MAX_ODD, MIN_ESTIMATE, MIN_LIKELY, MIN_ODD, neededPercent, percent, pooledValues, recent, scoreOf, sum, tally, type PickValue } from './trends';
+import type { ClosingPrice } from './history';
+import { average, estimateChance, isWorthShowing, MAX_ODD, MIN_LIKELY, MIN_ODD, neededPercent, percent, pooledValues, rankOf, recent, scoreOf, sum, tally, type PickValue } from './trends';
 
 export const NBA_TEAM_METRICS: { id: NbaMetric; label: string }[] = [
   { id: 'points', label: 'Puntos' },
@@ -327,16 +328,16 @@ export function buildProps(data: NbaGameData): NbaCandidate[] {
 const MIN_DAY_GAMES = 8;
 
 /**
- * Best market of a game by expected value and by chance, among the likely ones with a positive expected value.
+ * Best market of a game by value and by chance, among those whose record beats what the odd asks.
  * Winner and handicap are left out: past results do not tell how strong the rivals were, and that would invent value.
  */
 export function bestOfGame(data: NbaGameData): { value: NbaDayPick; likely: NbaDayPick | null } | null {
-  const picks: (NbaDayPick & { otherOdd: number | null })[] = [];
+  const picks: { c: NbaDayPick; otherOdd: number | null; rank: { chance: number; ev: number } }[] = [];
   const add = (c: Omit<NbaDayPick, 'estimate' | 'ev' | 'gameId'>, otherOdd: number | null) => {
     if (c.games < MIN_DAY_GAMES || !c.odd) return;
+    const rank = rankOf(c, c.odd, otherOdd);
     const estimate = estimateChance(c, c.odd, otherOdd);
-    const ev = estimate * c.odd - 1;
-    if (estimate > MIN_ESTIMATE && ev > 0) picks.push({ ...c, gameId: data.game.id, estimate, ev, otherOdd });
+    if (rank) picks.push({ c: { ...c, gameId: data.game.id, estimate, ev: estimate * c.odd - 1 }, otherOdd, rank });
   };
   for (const { playerId, playerName, values, isDoubtful, otherOdd, score, average: avg, ...c } of allProps(data)) {
     if (!isDoubtful) add({ ...c, parts: [{ label: playerName, values }] }, otherOdd);
@@ -350,10 +351,18 @@ export function bestOfGame(data: NbaGameData): { value: NbaDayPick; likely: NbaD
     total.options.forEach((o, i) => add({ ...o, team: '', reason: total.facts[0]?.text || '', risk: '', parts }, total.options[1 - i].odd));
   }
   if (picks.length === 0) return null;
-  const top = (key: 'ev' | 'estimate'): NbaDayPick => {
-    const { otherOdd, ...best } = picks.reduce((a, b) => (b[key] > a[key] ? b : a));
-    return { ...best, argument: nbaArgument(data, best, otherOdd) };
-  };
-  const likely = top('estimate');
-  return { value: top('ev'), likely: likely.estimate > MIN_LIKELY ? likely : null };
+  const top = (key: 'ev' | 'chance') => picks.reduce((a, b) => (b.rank[key] > a.rank[key] ? b : a));
+  const toPick = ({ c, otherOdd }: (typeof picks)[number]): NbaDayPick => ({ ...c, argument: nbaArgument(data, c, otherOdd) });
+  const likely = top('chance');
+  return { value: toPick(top('ev')), likely: likely.rank.chance > MIN_LIKELY ? toPick(likely) : null };
+}
+
+/** What the bookmaker asks now for a pick: its same line or, when it is no longer offered, the most even one. */
+export function currentNbaPrice(s: NbaSelection, data: NbaGameData): ClosingPrice | null {
+  if (s.market !== 'player' && s.market !== 'total') return null;
+  const total = data.game.odds.total;
+  const lines = s.market === 'player' ? data.playerLines.filter((l) => l.playerId === s.playerId && l.metric === s.metric) : total && s.scope === 'match' ? [total] : [];
+  const even = lines.filter((l) => l.under !== null).sort((a, b) => Math.abs(a.over - a.under!) - Math.abs(b.over - b.under!))[0];
+  const line = lines.find((l) => l.line === s.line && l[s.side]) ?? even;
+  return line?.[s.side] ? { line: line.line, odd: line[s.side]! } : null;
 }

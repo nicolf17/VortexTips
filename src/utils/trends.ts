@@ -5,6 +5,7 @@ import type {
 } from '../types/football';
 
 import { footballArgument } from './argument';
+import type { ClosingPrice } from './history';
 
 export const TEAM_METRICS: { id: TeamMetric; label: string }[] = [
   { id: 'goals', label: 'Goles' },
@@ -243,40 +244,62 @@ export function settlePick(s: PickSelection, m: MatchRecord): Exclude<PickStatus
 /** It came in more often than not, and more often than its odd needs. */
 export const isWorthShowing = (c: Pick<TrendCandidate, 'hits' | 'games' | 'score'>): boolean => c.hits / c.games >= 0.55 && (c.score === null || c.score > 0);
 
-// The best of hundreds of markets is often just a lucky streak, so the odd weighs as much as 20 games
-const ODD_WEIGHT = 20;
+// How much the odd weighs against the record, in games. Measured on 479 finished matches (25 Nov to 30 Dec 2026): with 20
+// the picks came in 8 to 10 points less than estimated, because the odd already knows about the recent record.
+const ODD_WEIGHT = 100;
+// To choose the picks the record counts more, so the list stays the same as before that correction
+const CHOICE_WEIGHT = 20;
 // Markets with a single side hide the bookmaker's margin; this is on the high side so they are not favoured
 const HIDDEN_MARGIN = 1.08;
 
 /** Chance of coming in: the record, pulled towards what the odd says once the bookmaker's margin is removed. */
-export function estimateChance(t: { hits: number; games: number }, odd: number, otherOdd: number | null): number {
+export function estimateChance(t: { hits: number; games: number }, odd: number, otherOdd: number | null, weight = ODD_WEIGHT): number {
   const fair = 1 / odd / (otherOdd ? 1 / odd + 1 / otherOdd : HIDDEN_MARGIN);
-  return (t.hits + ODD_WEIGHT * fair) / (t.games + ODD_WEIGHT);
+  return (t.hits + weight * fair) / (t.games + weight);
+}
+
+/** How a market ranks among the others of its match. Not a chance to show: it trusts the record too much. */
+export function rankOf(t: { hits: number; games: number }, odd: number, otherOdd: number | null): { chance: number; ev: number } | null {
+  const chance = estimateChance(t, odd, otherOdd, CHOICE_WEIGHT);
+  const ev = chance * odd - 1;
+  return chance > MIN_CHOICE && ev > 0 ? { chance, ev } : null;
 }
 
 const MIN_DAY_GAMES = 8; // of each team or player
-/** Picks of the day, football or NBA, must be more likely than this. */
-export const MIN_ESTIMATE = 0.6;
+/** Picks of the day, football or NBA, must rank above this. */
+const MIN_CHOICE = 0.6;
 /** And the ones offered as the most likely, than this. */
 export const MIN_LIKELY = 0.7;
 
-/** Best market of a match by expected value and by chance, among the likely ones with a positive expected value. */
+/** Best market of a match by value and by chance, among those whose record beats what the odd asks. */
 export function bestOfMatch(
   matchId: string, trends: MatchTrends, odds: Pick<MatchOdds, 'totalLine' | 'totalOver' | 'totalUnder'>, homeName: string, awayName: string,
   awayId: string
 ): { value: DayPick; likely: DayPick | null } | null {
-  const picks = buildCandidates(trends, odds, homeName, awayName, true).flatMap((c): DayPick[] => {
+  const picks = buildCandidates(trends, odds, homeName, awayName, true).flatMap((c) => {
     // Both teams need a record of their own: a full one must not hide an empty one
     if (!c.odd || c.parts.length === 0 || c.parts.some((p) => p.games < MIN_DAY_GAMES)) return [];
-    const estimate = estimateChance(c, c.odd, c.otherOdd ?? null);
-    const ev = estimate * c.odd - 1;
-    return estimate > MIN_ESTIMATE && ev > 0 ? [{ ...c, matchId, estimate, ev }] : [];
+    const rank = rankOf(c, c.odd, c.otherOdd ?? null);
+    return rank ? [{ c, rank, estimate: estimateChance(c, c.odd, c.otherOdd ?? null) }] : [];
   });
   if (picks.length === 0) return null;
-  const top = (key: 'ev' | 'estimate'): DayPick => {
-    const best = picks.reduce((a, b) => (b[key] > a[key] ? b : a));
-    return { ...best, argument: footballArgument(trends, best, homeName, awayName, awayId) };
-  };
-  const likely = top('estimate');
-  return { value: top('ev'), likely: likely.estimate > MIN_LIKELY ? likely : null };
+  const top = (key: 'ev' | 'chance') => picks.reduce((a, b) => (b.rank[key] > a.rank[key] ? b : a));
+  const toPick = ({ c, estimate }: (typeof picks)[number]): DayPick => ({
+    ...c, matchId, estimate, ev: estimate * c.odd! - 1, argument: footballArgument(trends, c, homeName, awayName, awayId),
+  });
+  const likely = top('chance');
+  return { value: toPick(top('ev')), likely: likely.rank.chance > MIN_LIKELY ? toPick(likely) : null };
+}
+
+/** What the bookmaker asks now for a pick: its same line or, when it is no longer offered, the most even one. */
+export function currentPrice(s: PickSelection, odds: TrendOdds): ClosingPrice | null {
+  if (s.kind === 'btts') return odds.btts ? { line: null, odd: odds.btts[s.side] } : null;
+  if (s.kind === 'player') {
+    const same = odds.players.find((p) => p.playerId === s.playerId && p.metric === s.metric && p.line === s.line);
+    return same ? { line: same.line, odd: same.odd } : null;
+  }
+  const lines = publishedLines(odds, s.metric, s.scope);
+  const even = [...lines].sort((a, b) => Math.abs(a.over - a.under) - Math.abs(b.over - b.under))[0];
+  const line = lines.find((l) => l.line === s.line) ?? even;
+  return line ? { line: line.line, odd: line[s.side] } : null;
 }

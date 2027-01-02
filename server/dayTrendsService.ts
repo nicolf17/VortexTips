@@ -1,12 +1,12 @@
 // History and odds of a match together, and the best market of every upcoming match of a day.
 import { kickoffAt } from '../src/utils/dateUtils.ts';
-import { bestOfMatch } from '../src/utils/trends.ts';
+import { bestOfMatch, currentPrice, withGoalLine } from '../src/utils/trends.ts';
 import type { DayPicks, MatchTrends } from '../src/types/football.ts';
 import type { Lane } from './espnClient.ts';
 import { fetchRealMatches } from './espnService.ts';
 import { fetchTeamHistory } from './historyService.ts';
 import { fetchTrendOdds } from './marketsService.ts';
-import { rememberPicks } from './pickHistoryService.ts';
+import { noteClosing, rememberPicks } from './pickHistoryService.ts';
 import { createReview } from './reviewService.ts';
 
 export async function loadTrends(
@@ -30,13 +30,15 @@ const MAX_DAY_TRENDS = 20;
 const TOP_LEAGUES = ['UCL', 'COL', 'EPL', 'ESP', 'ITA', 'GER', 'FRA', 'LIB', 'POR', 'BRA', 'ARG', 'LMX'];
 type DayMatch = Awaited<ReturnType<typeof fetchRealMatches>>[number];
 const reviewDay = createReview('Trends', async (m: DayMatch) => {
-  const best = bestOfMatch(
-    m.id, await loadTrends(m.leagueSlug, m.id, m.homeTeam.id, m.awayTeam.id, true, 'background'), m.odds, m.homeTeam.name, m.awayTeam.name, m.awayTeam.id
-  );
+  const trends = await loadTrends(m.leagueSlug, m.id, m.homeTeam.id, m.awayTeam.id, true, 'background');
+  const best = bestOfMatch(m.id, trends, m.odds, m.homeTeam.name, m.awayTeam.name, m.awayTeam.id);
+  const startsAt = kickoffAt(m.dateKey, m.startTime) ?? 0;
   await rememberPicks({
     matchId: m.id, sport: 'football', leagueSlug: m.leagueSlug, league: m.league, homeName: m.homeTeam.name, awayName: m.awayTeam.name, dateKey: m.dateKey,
-    startsAt: kickoffAt(m.dateKey, m.startTime) ?? 0,
+    startsAt,
   }, best);
+  const odds = withGoalLine(trends.odds, m.odds);
+  await noteClosing({ matchId: m.id, dateKey: m.dateKey, startsAt }, (s) => (s.kind === 'nba' ? null : currentPrice(s, odds)));
   return best;
 });
 

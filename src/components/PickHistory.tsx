@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { fetchPickHistory } from '../services/api';
 import { formatOdd } from '../utils/format';
-import type { HistoryFilter } from '../utils/history';
+import { againstClose, type HistoryFilter, type HistoryPick } from '../utils/history';
 import { useData } from '../utils/useData';
 import { Order, ResultTabs, RULE, shownGroup } from './FeaturedParts';
 import { StatusBadge, Tile } from './PicksModule';
@@ -10,6 +10,14 @@ import { StatusBadge, Tile } from './PicksModule';
 const percent = (v: number) => `${Math.round(v * 100)}%`;
 const signed = (v: number) => `${v > 0 ? '+' : ''}${v.toLocaleString('es-CO', { maximumFractionDigits: 1 })}`;
 const dayOf = (dateKey: string) => dateKey.split('-').reverse().join('/');
+const CLOSE = { better: 'mejor que el cierre', same: 'igual que el cierre', worse: 'peor que el cierre' };
+const closeText = (p: HistoryPick) => {
+  const result = againstClose(p);
+  if (!p.close || !result) return '';
+  const hasMoved = p.close.line !== null && 'line' in p.selection && p.close.line !== p.selection.line;
+  const text = ` • Cierre ${formatOdd(p.close.odd)}${hasMoved ? ` con línea ${p.close.line}` : ''}`;
+  return p.status === 'PENDING' && p.startsAt > Date.now() ? '' : `${text} (${CLOSE[result]})`;
+};
 const ENOUGH = 50;
 const PAGE = 20;
 
@@ -34,6 +42,7 @@ export const PickHistory: React.FC<{ order: Order; sport: HistoryFilter }> = ({ 
   }
   const s = data.summaries[order][sport];
   const picks = data.picks.filter((p) => p.kind === order && (sport === 'all' || p.sport === sport)).sort((a, b) => b.startsAt - a.startsAt);
+  const closed = s.close.better + s.close.same + s.close.worse;
   const counts: Record<string, number> = { won: s.won, lost: s.decided - s.won + s.voided, pending: s.pending };
   const group = shownGroup(chosen, counts);
   const listed = picks.filter((p) => group.statuses.includes(p.status));
@@ -51,7 +60,7 @@ export const PickHistory: React.FC<{ order: Order; sport: HistoryFilter }> = ({ 
         </p>
       ) : (
         <>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             <Tile
               label="Aciertos"
               value={s.decided ? `${s.won} de ${s.decided} (${percent(s.won / s.decided)})` : 'Sin resultados'}
@@ -66,6 +75,11 @@ export const PickHistory: React.FC<{ order: Order; sport: HistoryFilter }> = ({ 
               label="Balance apostando 1 a cada pick"
               value={s.profit === null ? 'Sin resultados' : `${signed(s.profit)} unidades`}
               note={s.profit === null ? 'Falta el primer resultado' : `${signed((s.profit / s.decided) * 100)}% de lo apostado`}
+            />
+            <Tile
+              label="Mejor cuota que la de cierre"
+              value={closed ? `${s.close.better} de ${closed} (${percent(s.close.better / closed)})` : 'Sin datos'}
+              note={closed ? `${s.close.same} iguales • ${s.close.worse} peores` : 'Se guarda desde los próximos partidos'}
             />
           </div>
           {s.decided < ENOUGH && <p className="text-sm text-slate-300">Con menos de {ENOUGH} resultados, la suerte todavía pesa mucho.</p>}
@@ -84,7 +98,7 @@ export const PickHistory: React.FC<{ order: Order; sport: HistoryFilter }> = ({ 
                 <div className="min-w-0">
                   <p className="font-bold text-white text-sm">{p.label}</p>
                   <p className="text-xs text-slate-400 mt-0.5">{p.homeName} vs {p.awayName} • {p.league} • {dayOf(p.dateKey)}</p>
-                  <p className="text-xs text-slate-300 mt-1">Cuota {formatOdd(p.odd)} • Estimado {percent(p.estimate)}</p>
+                  <p className="text-xs text-slate-300 mt-1">Cuota {formatOdd(p.odd)} • Estimado {percent(p.estimate)}{closeText(p)}</p>
                 </div>
                 <StatusBadge status={p.status} />
               </li>
@@ -99,7 +113,8 @@ export const PickHistory: React.FC<{ order: Order; sport: HistoryFilter }> = ({ 
       )}
       <p className="text-xs text-slate-400">
         {data.since && `Desde el ${dayOf(data.since)}, últimos tres meses como máximo. `}
-        Un pick por partido, con {RULE[order]}. Se guarda la primera vez que sale, antes del partido, y no se cambia aunque después cambien la cuota o la
+        {picks.some((p) => !p.isCorrected) && 'Los picks más antiguos llevan el estimado anterior, que salía más alto. '}
+        Un pick por partido, con {RULE[order]}. Cierre: la última cuota vista en la hora previa al partido; si la app suele dar mejores cuotas, es buena señal. Se guarda la primera vez que sale, antes del partido, y no se cambia aunque después cambien la cuota o la
         opción. Anulado: el jugador no jugó, el resultado cayó justo en la línea, hubo prórroga en fútbol o ESPN no publicó el dato.
       </p>
     </div>
