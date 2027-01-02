@@ -35,6 +35,7 @@ import { getTodayTabInfo } from './src/utils/dateUtils.ts';
 import { fetchDayTrends, loadTrends } from './server/dayTrendsService.ts';
 import { ensureClock } from './server/pushService.ts';
 import { accountRoutes } from './server/accountRoutes.ts';
+import { checkOdds } from './server/oddsCheck.ts';
 import { fetchLiveMatch } from './server/liveService.ts';
 import { fetchStandings } from './server/standingsService.ts';
 import { fetchBasicMarkets, fetchMatchMarkets } from './server/marketsService.ts';
@@ -315,6 +316,16 @@ app.get('/api/pick-history', async (_req: Request, res: Response) => {
     res.json(await fetchPickHistory());
   } catch (err) {
     console.error('Error fetching the pick history:', err);
+    sendFailure(res, err);
+  }
+});
+
+// Temporary, see server/oddsCheck.ts
+app.get('/api/odds-check', async (_req: Request, res: Response) => {
+  try {
+    res.json(await checkOdds());
+  } catch (err) {
+    console.error('Error checking the odds service:', err);
     sendFailure(res, err);
   }
 });
