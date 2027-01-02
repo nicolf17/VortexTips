@@ -1,6 +1,7 @@
 import React from 'react';
 import { SavedPick } from '../types/football';
 import { RESULT_GROUPS } from '../utils/history';
+import { minimumOdd } from '../utils/trends';
 
 export type Order = 'value' | 'likely';
 const ORDERS: { id: Order; label: string }[] = [
@@ -16,11 +17,14 @@ export function chartOf(s: SavedPick['selection']): { line: number; side: 'over'
   return { line, side, isYesNo: line === 0.5 && side === 'under' };
 }
 
-/** Estimated chance and expected value of a featured pick. */
+/** Estimated chance and expected value of a featured pick, and what the user's own bookmaker has to pay. */
 export const Estimate: React.FC<{ pick: { estimate: number; ev: number } }> = ({ pick }) => (
   <span className="block text-xs text-slate-300">
     Estimado <strong className="text-white">{Math.round(pick.estimate * 100)}%</strong> • EV{' '}
     <strong className={pick.ev > 0 ? 'text-emerald-300' : 'text-white'}>{pick.ev > 0 ? '+' : ''}{(pick.ev * 100).toFixed(1)}%</strong>
+    <span className="block mt-1 text-sm text-slate-200">
+      Apuesta solo si tu casa paga <strong className="text-sky-200">{minimumOdd(pick.estimate).toFixed(2)}</strong> o más
+    </span>
   </span>
 );
 

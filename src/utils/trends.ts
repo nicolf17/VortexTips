@@ -258,6 +258,10 @@ export function estimateChance(t: { hits: number; games: number }, odd: number, 
   return (t.hits + weight * fair) / (t.games + weight);
 }
 
+const SAFETY = 1.03; // the estimate can be wrong
+/** The lowest odd worth taking for an estimated chance, rounded up so that it never falls short. */
+export const minimumOdd = (estimate: number): number => Math.ceil((SAFETY / estimate) * 100 - 1e-9) / 100;
+
 /** How a market ranks among the others of its match. Not a chance to show: it trusts the record too much. */
 export function rankOf(t: { hits: number; games: number }, odd: number, otherOdd: number | null): { chance: number; ev: number } | null {
   const chance = estimateChance(t, odd, otherOdd, CHOICE_WEIGHT);
