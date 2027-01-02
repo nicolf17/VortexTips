@@ -406,7 +406,13 @@ export interface PickArgument {
 }
 
 /** A market of the day with its estimated chance (0 to 1) and expected profit per unit staked. */
-export type DayPick = TrendCandidate & { matchId: string; estimate: number; ev: number; argument?: PickArgument };
+/** What Betano paid for a pick when it was last asked; no odd when it does not offer that same line. */
+export interface BetanoPrice {
+  odd: number | null;
+  at: number;
+}
+
+export type DayPick = TrendCandidate & { matchId: string; estimate: number; ev: number; argument?: PickArgument; betano?: BetanoPrice };
 
 export interface DayPicks {
   /** One per match, best expected value first. */

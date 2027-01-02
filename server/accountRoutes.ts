@@ -1,5 +1,6 @@
 import { Router, type Request, type Response } from 'express';
 import { accountOf, deleteData, googleClientId, signIn, signOut, syncItems } from './accountService.ts';
+import { refreshBetano } from './betanoService.ts';
 import { prepareNext } from './dayClock.ts';
 import { forgetDevice, hasPush, isClock, markSeen, pushKey, runClock, saveDevice, sendTest } from './pushService.ts';
 
@@ -82,7 +83,7 @@ accountRoutes.post('/api/push/tick', handle('Clock', async (req, res) => {
   const startedAt = Date.now();
   const alerts = await runClock().catch((err) => void console.error('Alerts round failed:', String(err)));
   // With what is left of the minute, the picks of the day are kept ready
-  const prepared = await prepareNext(startedAt + 40 * 1000);
+  const prepared = (await refreshBetano().catch((err) => void console.error('Betano round failed:', String(err)))) || (await prepareNext(startedAt + 40 * 1000));
   const result = { ...alerts, prepared, ms: Date.now() - startedAt };
   console.log('Clock round:', JSON.stringify(result));
   res.json(result);

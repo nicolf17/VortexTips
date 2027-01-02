@@ -1,4 +1,4 @@
-import type { PickArgument, TrendCandidate } from './football';
+import type { BetanoPrice, PickArgument, TrendCandidate } from './football';
 
 export type NbaBase = 'points' | 'rebounds' | 'assists' | 'threes' | 'steals' | 'blocks' | 'turnovers' | 'shotsTried' | 'threesTried' | 'freeThrowsTried';
 /** Combined markets: points + rebounds + assists, and so on. */
@@ -136,6 +136,7 @@ export type NbaDayPick = Omit<NbaCandidate, 'score' | 'average'> & {
   ev: number;
   parts: { label: string; values: number[] }[];
   argument?: PickArgument;
+  betano?: BetanoPrice;
 };
 
 export interface NbaDayPicks {

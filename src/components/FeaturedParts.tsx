@@ -1,5 +1,5 @@
 import React from 'react';
-import { SavedPick } from '../types/football';
+import { BetanoPrice, SavedPick } from '../types/football';
 import { RESULT_GROUPS } from '../utils/history';
 import { minimumOdd } from '../utils/trends';
 
@@ -17,14 +17,28 @@ export function chartOf(s: SavedPick['selection']): { line: number; side: 'over'
   return { line, side, isYesNo: line === 0.5 && side === 'under' };
 }
 
+const clockTime = (at: number) => new Date(at).toLocaleTimeString('es-CO', { timeZone: 'America/Bogota', hour: 'numeric', minute: '2-digit' });
+
+const BetanoLine: React.FC<{ price: BetanoPrice; minimum: number }> = ({ price, minimum }) => {
+  if (price.odd === null) return <span className="block mt-1 text-sm text-slate-400">Betano no tenía esta línea a las {clockTime(price.at)}</span>;
+  const isEnough = price.odd >= minimum;
+  return (
+    <span className={`block mt-1 text-sm ${isEnough ? 'text-emerald-300' : 'text-slate-300'}`}>
+      Betano paga <strong>{price.odd.toFixed(2)}</strong>{isEnough ? ' ✓ Supera la mínima' : ', no llega a la mínima'}
+      <span className="text-xs text-slate-400"> • {clockTime(price.at)}</span>
+    </span>
+  );
+};
+
 /** Estimated chance and expected value of a featured pick, and what the user's own bookmaker has to pay. */
-export const Estimate: React.FC<{ pick: { estimate: number; ev: number } }> = ({ pick }) => (
+export const Estimate: React.FC<{ pick: { estimate: number; ev: number; betano?: BetanoPrice } }> = ({ pick }) => (
   <span className="block text-xs text-slate-300">
     Estimado <strong className="text-white">{Math.round(pick.estimate * 100)}%</strong> • EV{' '}
     <strong className={pick.ev > 0 ? 'text-emerald-300' : 'text-white'}>{pick.ev > 0 ? '+' : ''}{(pick.ev * 100).toFixed(1)}%</strong>
     <span className="block mt-1 text-sm text-slate-200">
       Apuesta solo si tu casa paga <strong className="text-sky-200">{minimumOdd(pick.estimate).toFixed(2)}</strong> o más
     </span>
+    {pick.betano && <BetanoLine price={pick.betano} minimum={minimumOdd(pick.estimate)} />}
   </span>
 );
 
@@ -67,7 +81,7 @@ export const shownGroup = (chosen: string | null, counts: Record<string, number>
 
 /** When the oldest odds on screen were read. */
 export const oddsTime = (at?: number | null): string =>
-  at ? `Cuotas leídas a las ${new Date(at).toLocaleTimeString('es-CO', { timeZone: 'America/Bogota', hour: 'numeric', minute: '2-digit' })}. ` : '';
+  at ? `Cuotas leídas a las ${clockTime(at)}. ` : '';
 
 /** Which picks are shown in each order. */
 export const RULE: Record<Order, string> = {

@@ -35,7 +35,7 @@ import { getTodayTabInfo } from './src/utils/dateUtils.ts';
 import { fetchDayTrends, loadTrends } from './server/dayTrendsService.ts';
 import { ensureClock } from './server/pushService.ts';
 import { accountRoutes } from './server/accountRoutes.ts';
-import { checkOdds } from './server/oddsCheck.ts';
+import { withBetano } from './server/betanoService.ts';
 import { fetchLiveMatch } from './server/liveService.ts';
 import { fetchStandings } from './server/standingsService.ts';
 import { fetchBasicMarkets, fetchMatchMarkets } from './server/marketsService.ts';
@@ -229,7 +229,7 @@ app.get('/api/football/day-trends', async (req: Request, res: Response) => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return res.status(400).json({ error: 'Invalid date' });
   ensureClock().catch((err) => console.error('Clock not started:', String(err)));
   try {
-    res.json(await fetchDayTrends(date));
+    res.json(await withBetano(date, await fetchDayTrends(date)));
   } catch (err) {
     console.error('Error fetching day trends:', err);
     sendFailure(res, err);
@@ -278,7 +278,7 @@ app.get('/api/nba/day-picks', async (req: Request, res: Response) => {
   const date = String(req.query.date || '');
   if (!isDate(date)) return res.status(400).json({ error: 'Invalid date' });
   try {
-    res.json(await fetchNbaDayPicks(date));
+    res.json(await withBetano(date, await fetchNbaDayPicks(date)));
   } catch (err) {
     console.error('Error fetching NBA picks of the day:', err);
     sendFailure(res, err);
@@ -316,16 +316,6 @@ app.get('/api/pick-history', async (_req: Request, res: Response) => {
     res.json(await fetchPickHistory());
   } catch (err) {
     console.error('Error fetching the pick history:', err);
-    sendFailure(res, err);
-  }
-});
-
-// Temporary, see server/oddsCheck.ts
-app.get('/api/odds-check', async (_req: Request, res: Response) => {
-  try {
-    res.json(await checkOdds());
-  } catch (err) {
-    console.error('Error checking the odds service:', err);
     sendFailure(res, err);
   }
 });

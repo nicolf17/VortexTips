@@ -30,7 +30,7 @@ interface Item {
   teams: string;
   match: PickMatch;
   selection: SavedPick['selection'];
-  pick: Pick<DayPick, 'label' | 'hits' | 'games' | 'odd' | 'estimate' | 'ev' | 'argument'> & { parts: { label: string; values?: number[] }[]; risk?: string };
+  pick: Pick<DayPick, 'label' | 'hits' | 'games' | 'odd' | 'estimate' | 'ev' | 'argument' | 'betano'> & { parts: { label: string; values?: number[] }[]; risk?: string };
   sides: { name: string; logo: string; color: string }[];
   onOpen: () => void;
 }
@@ -88,7 +88,7 @@ const PickCard: React.FC<{ item: Item; store: PicksStore }> = ({ item, store }) 
           {pick.parts.filter((p) => p.values?.length).map((p) => <MiniBars key={p.label} label={p.label} values={p.values!} {...chart} />)}
         </div>
         <div className="mt-auto pt-1 flex flex-wrap items-center justify-between gap-2">
-          <SavePick match={item.match} selection={selection} tally={pick} odd={pick.odd} source="manual" store={store} />
+          <SavePick match={item.match} selection={selection} tally={pick} odd={pick.betano?.odd ?? pick.odd} source="manual" store={store} />
           <button type="button" onClick={item.onOpen} aria-label={`Ver partido: ${pick.label}`} className="flex items-center gap-1 text-xs font-bold text-sky-300 hover:text-sky-200 cursor-pointer">
             Ver partido <ChevronRight className="w-4 h-4" />
           </button>
@@ -247,7 +247,8 @@ export const BestOfDayModule: React.FC<{ store: PicksStore; onOpenMatch: (m: Mat
         {oddsTime(Math.min(...[trends, nbaPicks].flatMap((s) => s.data?.updatedAt || [])) || null)}
         El estimado parte de lo que dice la cuota y se ajusta un poco con los últimos 10 partidos. El EV es la ganancia media esperada si fuera
         exacto: si es negativo, la cuota paga algo menos de lo justo. La cuota
-        mínima deja un 3% a favor sobre el estimado. No es seguro. Cuotas de DraftKings (vía ESPN): compáralas con las de tu casa.
+        mínima deja un 3% a favor sobre el estimado. No es seguro. Cuotas de DraftKings (vía ESPN). Las de Betano se consultan
+        pocas veces al día y se guardan con tu pick: confírmalas antes de apostar.
       </p>
       </>}
 
